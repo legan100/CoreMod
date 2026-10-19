@@ -3,7 +3,7 @@ package de.niconagel.coremod.tf;
 import com.blockwelt.modernrailroading.core.math.Vector3;
 import com.blockwelt.modernrailroading.core.rail.TrackPosition;
 import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.ForgePlatformBootstrap;
-import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.common.ForgeTrains;
+import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.server.ForgeTrains;
 import com.blockwelt.modernrailroading.rollingstock.RollingStockModule;
 import com.blockwelt.modernrailroading.rollingstock.model.RollingStockDefinition;
 import com.blockwelt.modernrailroading.rollingstock.model.VehicleShape;

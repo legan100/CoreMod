@@ -2,7 +2,7 @@ package de.niconagel.coremod.tf;
 
 import com.blockwelt.modernrailroading.core.math.Vector3;
 import com.blockwelt.modernrailroading.core.rail.TrackPosition;
-import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.common.ForgeTrains;
+import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.server.ForgeTrains;
 import com.blockwelt.modernrailroading.track.geometry.TrackGeometry;
 import com.blockwelt.modernrailroading.track.geometry.TrackGeometrySample;
 import com.blockwelt.modernrailroading.track.routing.TrackHeading;
