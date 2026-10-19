@@ -81,6 +81,11 @@ public final class BuildZones {
         save();
     }
 
+    /** Alle Bauzonen im Format der buildzones.json, für GET /buildzone. */
+    public static String json() {
+        return GSON.toJson(ZONES, TYPE);
+    }
+
     private static void save() throws IOException {
         Files.writeString(FILE, GSON.toJson(ZONES, TYPE), StandardCharsets.UTF_8);
     }

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import de.niconagel.coremod.permission.BuildZones;
@@ -25,6 +26,7 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import org.slf4j.Logger;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -76,9 +78,10 @@ public final class WebApi {
             return;
         }
 
-        http.createContext("/buildzone", exchange -> handle(exchange, key, WebApi::buildZone));
-        http.createContext("/ban", exchange -> handle(exchange, key, body -> onServer(server, () -> ban(server, body))));
-        http.createContext("/whitelist", exchange -> handle(exchange, key, body -> onServer(server, () -> whitelist(server, body))));
+        // GET /buildzone liefert alle Bauzonen (Format der buildzones.json), z.B. für die Karte im Web-Interface
+        http.createContext("/buildzone", exchange -> handle(exchange, key, WebApi::buildZone, BuildZones::json));
+        http.createContext("/ban", exchange -> handle(exchange, key, body -> onServer(server, () -> ban(server, body)), null));
+        http.createContext("/whitelist", exchange -> handle(exchange, key, body -> onServer(server, () -> whitelist(server, body)), null));
         http.start();
         LOGGER.info("[CoreMod] API läuft auf Port {}", PORT);
     }
@@ -102,8 +105,26 @@ public final class WebApi {
         return key;
     }
 
-    private static void handle(HttpExchange exchange, String key, Action action) throws IOException {
+    /**
+     * @param read Antwort auf GET (JSON, so wie sie ist), null = der Endpunkt kennt nur POST. GET braucht denselben
+     *             Schlüssel wie POST.
+     */
+    private static void handle(HttpExchange exchange, String key, Action action, @Nullable Supplier<String> read) throws IOException {
         try (exchange) {
+            // CORS für alle Endpunkte, damit Webseiten die API direkt aus dem Browser aufrufen können
+            Headers headers = exchange.getResponseHeaders();
+            headers.set("Access-Control-Allow-Origin", "*");
+            headers.set("Access-Control-Allow-Methods", read == null ? "POST, OPTIONS" : "GET, POST, OPTIONS");
+            headers.set("Access-Control-Allow-Headers", "Content-Type, X-API-Key");
+
+            // Preflight des Browsers (OPTIONS, ohne Schlüssel) sofort bestätigen
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+            boolean get = read != null && "GET".equalsIgnoreCase(method);
+
             int status = 200;
             JsonObject response = new JsonObject();
             String header = exchange.getRequestHeaders().getFirst("X-API-Key");
@@ -111,13 +132,20 @@ public final class WebApi {
             if (!exchange.getRequestURI().getPath().equals(exchange.getHttpContext().getPath())) {
                 status = 404;
                 response.addProperty("error", "Nicht gefunden");
-            } else if (!exchange.getRequestMethod().equals("POST")) {
+            } else if (!get && !method.equals("POST")) {
                 status = 405;
-                response.addProperty("error", "Nur POST erlaubt");
+                response.addProperty("error", read == null ? "Nur POST erlaubt" : "Nur GET und POST erlaubt");
             } else if (header == null || key.isBlank() || key.equals("null")
                     || !MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), header.getBytes(StandardCharsets.UTF_8))) {
                 status = 401;
                 response.addProperty("error", "Ungültiger API-Schlüssel");
+            } else if (get) {
+                // Die Daten selbst, ohne success/message drumherum
+                byte[] bytes = read.get().getBytes(StandardCharsets.UTF_8);
+                headers.set("Content-Type", "application/json; charset=utf-8");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+                return;
             } else {
                 try {
                     byte[] raw = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
