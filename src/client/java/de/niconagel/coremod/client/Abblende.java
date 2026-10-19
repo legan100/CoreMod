@@ -1,5 +1,6 @@
 package de.niconagel.coremod.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -9,6 +10,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import org.lwjgl.opengl.GL11;
 
 import java.util.function.BooleanSupplier;
 
@@ -110,6 +112,9 @@ public final class Abblende {
     private static void draw(GuiGraphics graphics) {
         float alpha = alpha();
         if (alpha <= 0) return;
+        // Jede HUD-Ebene liegt 200 weiter vorn, Hotbar und Mod-Overlays sonst vor dem Schwarz. Wie Vanilla vor Screens.
+        graphics.flush();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         graphics.pose().pushPose();
         // Über Knöpfen und Tooltips
         graphics.pose().translate(0, 0, 500);
