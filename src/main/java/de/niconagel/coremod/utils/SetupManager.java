@@ -54,7 +54,7 @@ public class SetupManager {
             serverFileManager.writeInNextFreeLine("tablistfooter: null");
         }
 
-        PermissionManager.load(Path.of("CoreMod/permissions.json"), Path.of("CoreMod/jobs.json"));
+        PermissionManager.load(Path.of("CoreMod/roles.json"), Path.of("CoreMod/jobs.json"));
         BuildZones.load();
         Strecken.load();
         Garnituren.load();

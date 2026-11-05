@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Client-Teil von CoreMod: Hauptmenü und Editoren. Alles öffnet sich ausschließlich auf Anweisung des Servers,
- * auf Servern ohne CoreMod (und im Einzelspieler) macht die Mod also nichts.
+ * auf Servern ohne CoreMod (und im Einzelspieler) macht die Mod also nichts. Ausnahmen: {@link Startbildschirm} und {@link ContentSync}.
  */
 @Mod(value = CoremodClient.MOD_ID, dist = Dist.CLIENT)
 public final class CoremodClient {
@@ -27,6 +27,7 @@ public final class CoremodClient {
     public static final String MOD_ID = "coremod_client";
 
     public CoremodClient(IEventBus modBus) {
+        ContentSync.start();
         modBus.addListener(CoremodClient::registerPayloads);
     }
 

@@ -7,7 +7,7 @@ import java.util.Set;
  * Andere Mods können eigene Rechte frei benennen (z.B. "meinemod.irgendwas") und mit
  * {@link CoreModApi#hasPermission} abfragen.
  * <p>
- * Wildcards in der permissions.json: "*" = alles, "minecraft.*" = alles unter "minecraft.".
+ * Wildcards in der jobs.json: "*" = alles, "minecraft.*" = alles unter "minecraft.".
  */
 public final class Permissions {
 

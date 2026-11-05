@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,6 +21,7 @@ import java.util.function.BooleanSupplier;
  * <ul>
  *     <li>Job gewählt ({@link #toWorld}): erst bei Schwarz geht die Wahl an den Server.</li>
  *     <li>Fahrt zu Ende ({@link #toMenu}): bei Schwarz holt der Server den Spieler ins Menü.</li>
+ *     <li>Startbildschirm → Server ({@link #toServer}): bei Schwarz wird verbunden, der Titel bleibt stehen.</li>
  * </ul>
  */
 @EventBusSubscriber(modid = CoremodClient.MOD_ID, value = Dist.CLIENT)
@@ -33,6 +35,9 @@ public final class Abblende {
     private static final long SETTLE = 400;
     /** Wird das Ziel nicht bereit (z.B. Server hängt), wird trotzdem wieder aufgeblendet. */
     private static final long MAX_BLACK = 10_000;
+    private static final long TO_SERVER = 600;
+    /** Verbinden und Welt laden dauern länger als ein Job-Start. */
+    private static final long MAX_BLACK_SERVER = 30_000;
 
     /** Beginn des Abblendens, -1 = keine Blende. */
     private static long start = -1;
@@ -42,8 +47,26 @@ public final class Abblende {
     /** Läuft einmal, sobald es schwarz ist; null = schon gelaufen oder nichts zu tun. */
     private static Runnable whenBlack;
     private static BooleanSupplier ready = () -> true;
+    private static long maxBlack;
+    /** Der Titel bleibt über dem Schwarz stehen. */
+    private static boolean title;
 
     private Abblende() {
+    }
+
+    /**
+     * Vom Startbildschirm auf den Server: Verbinden und Laden der Welt passieren im Schwarz, nur der Titel bleibt stehen,
+     * bis das Hauptmenü des Servers ihn an derselben Stelle übernimmt.
+     */
+    static void toServer(Runnable connect) {
+        start(TO_SERVER, connect, () -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            return minecraft.screen instanceof MainMenuScreen || minecraft.screen instanceof DisconnectedScreen
+                    // Server ohne Menü
+                    || minecraft.level != null && minecraft.screen == null;
+        });
+        maxBlack = MAX_BLACK_SERVER;
+        title = true;
     }
 
     /** Fahrt zu Ende: aufgeblendet wird, wenn das Hauptmenü offen ist. */
@@ -62,6 +85,8 @@ public final class Abblende {
         fadeOutAt = -1;
         whenBlack = action;
         ready = until;
+        maxBlack = MAX_BLACK;
+        title = false;
     }
 
     /** Läuft gerade eine Blende? Dann nimmt das Menü keine weitere Wahl an. */
@@ -81,7 +106,7 @@ public final class Abblende {
                 Minecraft.getInstance().tell(whenBlack);
                 whenBlack = null;
             }
-            if (alpha >= 1 && whenBlack == null && ready.getAsBoolean() || now - start > MAX_BLACK) fadeOutAt = now + SETTLE;
+            if (alpha >= 1 && whenBlack == null && ready.getAsBoolean() || now - start > maxBlack) fadeOutAt = now + SETTLE;
             return alpha;
         }
         if (now < fadeOutAt) return 1;
@@ -93,6 +118,8 @@ public final class Abblende {
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        // Kommt auch ohne Spieler, z.B. beim Verbinden aus ConnectScreen.startConnecting: das ist kein Verlassen
+        if (event.getPlayer() == null) return;
         start = -1;
         whenBlack = null;
     }
@@ -119,6 +146,8 @@ public final class Abblende {
         // Über Knöpfen und Tooltips
         graphics.pose().translate(0, 0, 500);
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), (int) (alpha * 255) << 24);
+        // Mit dem Schwarz ein- und ausgeblendet: davor und danach liegt derselbe Titel darunter, er wirkt also unverändert
+        if (title) MainMenuScreen.drawMenuTitle(graphics, Minecraft.getInstance().font, alpha);
         graphics.pose().popPose();
     }
 }

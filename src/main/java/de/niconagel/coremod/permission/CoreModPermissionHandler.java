@@ -22,9 +22,9 @@ import java.util.UUID;
 
 /**
  * Rechte-Handler für NeoForges Permission-API: Mods, die ihre Rechte darüber abfragen, hängen an der
- * permissions.json statt am OP-Level. Ein Ja/Nein-Recht gilt, wenn die Mod es standardmäßig erlaubt oder es
- * per Name (z.B. "neoforge.use_entity_selectors") in der permissions.json steht. Zahlen und Texte bleiben beim
- * Standard der Mod, die lassen sich in der permissions.json nicht ausdrücken.
+ * jobs.json statt am OP-Level. Ein Ja/Nein-Recht gilt, wenn die Mod es standardmäßig erlaubt oder es
+ * per Name (z.B. "neoforge.use_entity_selectors") in der jobs.json steht. Zahlen und Texte bleiben beim
+ * Standard der Mod, die lassen sich in der jobs.json nicht ausdrücken.
  */
 @EventBusSubscriber(value = Dist.DEDICATED_SERVER)
 public final class CoreModPermissionHandler implements IPermissionHandler {

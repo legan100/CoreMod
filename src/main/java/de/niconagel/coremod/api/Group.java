@@ -17,7 +17,7 @@ public enum Group {
     DEVELOPER("Developer", "Dev", 'b'),
     CHEF("Chef", 'c');
 
-    /** Offizieller Name: so heißt die Rolle in der API und in der permissions.json. */
+    /** Offizieller Name: so heißt die Rolle in der API und in der roles.json. */
     @Getter
     private final String displayName;
 

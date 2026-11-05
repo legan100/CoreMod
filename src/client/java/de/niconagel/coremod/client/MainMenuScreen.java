@@ -1,6 +1,7 @@
 package de.niconagel.coremod.client;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -15,19 +16,19 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Hauptmenü: erst blendet der Schriftzug ein und wieder aus (Intro), dann erscheinen Titel und Knöpfe.
+ * Hauptmenü: der Schriftzug steht schon da (wie auf dem {@link Startbildschirm}), darunter steigen die Knöpfe ein.
  * Dahinter liegen Unterseiten als Stapel (Jobs → Strecken → Routen → Routendetails). Beim Wechsel gleitet die alte Seite
  * hinaus und die neue versetzt herein, vorwärts nach links, zurück nach rechts. Vom Hauptmenü aus wandert der Titel nach oben.
  * Im Hintergrund ist die Welt an der View zu sehen, der Server hat den Spieler dorthin gesetzt.
  */
 public class MainMenuScreen extends Screen {
 
-    // Intro in Ticks (20 = 1 Sekunde)
-    private static final int FADE_IN = 20;
-    private static final int HOLD = 30;
-    private static final int FADE_OUT = 20;
-    private static final int INTRO = FADE_IN + HOLD + FADE_OUT;
-    private static final int MENU_FADE = 15;
+    /** Einblenden der Knöpfe in Ticks (20 = 1 Sekunde). */
+    private static final int MENU_FADE = 20;
+    /** So weit steigen Knöpfe und Text beim Einblenden auf. */
+    private static final int RISE = 10;
+    /** Mindestabstand des Titels zum Bildschirmrand. */
+    private static final int MARGIN = 20;
 
     // Seitenwechsel
     private static final int SWITCH = 16;
@@ -36,7 +37,7 @@ public class MainMenuScreen extends Screen {
     private static final float STAGGER = 0.2f;
 
     /** Wie Tablist.title() in der Server-Mod. */
-    private static final Component TITLE = Component.empty().withStyle(ChatFormatting.BOLD)
+    static final Component TITLE = Component.empty().withStyle(ChatFormatting.BOLD)
             .append(Component.literal("TF").withStyle(ChatFormatting.RED))
             .append(Component.literal("s in der Blockwelt").withStyle(ChatFormatting.GRAY));
 
@@ -51,6 +52,8 @@ public class MainMenuScreen extends Screen {
     private static final int LINE = 12;
     // Unterseiten: Titel oben, darunter die Überschrift, ab CONTENT_TOP der Inhalt
     private static final int TITLE_Y = 28;
+    /** Titel im Hauptmenü, relativ zur Bildschirmmitte. */
+    private static final int TITLE_OFFSET = -40;
     private static final int HEADING_Y = 54;
     private static final int CONTENT_TOP = 70;
 
@@ -68,9 +71,8 @@ public class MainMenuScreen extends Screen {
     /** Tick, an dem der letzte Wechsel begonnen hat. */
     private float switchedAt = -SWITCH;
 
-    public MainMenuScreen(boolean intro) {
+    public MainMenuScreen() {
         super(Component.literal("Hauptmenü"));
-        this.ticks = intro ? 0 : INTRO + MENU_FADE;
         stack.add(this::menuPage);
     }
 
@@ -267,9 +269,14 @@ public class MainMenuScreen extends Screen {
         return Mth.lerp(easeInOutCubic(p), before, now);
     }
 
-    /** Fade-in nach dem Intro, gilt für alles außer dem Intro-Schriftzug. */
+    /** Fade-in beim Öffnen, gilt für alles außer dem Titel. */
     private static float fade(float time) {
-        return time < INTRO ? 0 : Math.min(1, (time - INTRO) / MENU_FADE);
+        return Mth.clamp(time / MENU_FADE, 0, 1);
+    }
+
+    /** Einblenden des i-ten von n Elementen beim Öffnen, nacheinander. */
+    private static float appear(float fade, int i, int n) {
+        return easeOutCubic(stagger(fade, i, n));
     }
 
     private record Motion(float offset, float alpha) {
@@ -301,7 +308,7 @@ public class MainMenuScreen extends Screen {
         for (int i = 0; i < page.buttons().size(); i++) {
             Button button = page.buttons().get(i);
             Motion motion = motion(incoming, page.lines().size() + i, n, p);
-            float alpha = motion.alpha() * fade;
+            float alpha = motion.alpha() * appear(fade, page.lines().size() + i, n);
             // Ganze Pixel nur für Mausklicks, gezeichnet wird genau
             button.setX(Math.round(buttonX(motion)));
             button.setAlpha(alpha);
@@ -319,15 +326,17 @@ public class MainMenuScreen extends Screen {
      * Knöpfe mit Versatz unter einem GUI-Pixel zeichnen. Nur auf ganze GUI-Pixel gesetzt (bei GUI-Größe 4 = 4 echte Pixel)
      * ruckeln sie am langsamen Ende der Animation sichtbar in Stufen.
      */
-    private void drawButtons(GuiGraphics graphics, Page page, boolean incoming, float p, int mouseX, int mouseY, float partialTick) {
+    private void drawButtons(GuiGraphics graphics, Page page, boolean incoming, float p, float fade,
+                             int mouseX, int mouseY, float partialTick) {
         int n = page.lines().size() + page.buttons().size();
         for (int i = 0; i < page.buttons().size(); i++) {
             Button button = page.buttons().get(i);
             if (!button.visible) continue;
 
             Motion motion = motion(incoming, page.lines().size() + i, n, p);
+            float rise = (1 - appear(fade, page.lines().size() + i, n)) * RISE;
             graphics.pose().pushPose();
-            graphics.pose().translate(buttonX(motion) - button.getX(), 0, 0);
+            graphics.pose().translate(buttonX(motion) - button.getX(), rise, 0);
             button.render(graphics, mouseX, mouseY, partialTick);
             graphics.pose().popPose();
         }
@@ -346,15 +355,11 @@ public class MainMenuScreen extends Screen {
         graphics.fill(0, 0, width, height, (int) (sub * 0x50) << 24);
         layout(time);
         super.render(graphics, mouseX, mouseY, partialTick);
-        if (previous != null) drawButtons(graphics, previous, false, p, mouseX, mouseY, partialTick);
-        drawButtons(graphics, current, true, p, mouseX, mouseY, partialTick);
+        if (previous != null) drawButtons(graphics, previous, false, p, fade, mouseX, mouseY, partialTick);
+        drawButtons(graphics, current, true, p, fade, mouseX, mouseY, partialTick);
 
-        if (time < INTRO) {
-            drawText(graphics, TITLE, 0, height / 2f, 4f, introAlpha(time));
-            return;
-        }
-
-        drawText(graphics, TITLE, 0, Mth.lerp(sub, height / 2f - 40, TITLE_Y), Mth.lerp(sub, 3f, 2f), fade);
+        // Wandert mit sub zwischen Hauptmenü (wie drawMenuTitle) und Unterseiten
+        drawText(graphics, TITLE, 0, Mth.lerp(sub, height / 2f + TITLE_OFFSET, TITLE_Y), Mth.lerp(sub, fit(3f), fit(2f)), 1);
         if (sub > 0) {
             int lineWidth = (int) (BUTTON_WIDTH * easeOutCubic(sub) / 2);
             graphics.fill(width / 2 - lineWidth, TITLE_Y + 13, width / 2 + lineWidth, TITLE_Y + 14, ((int) (sub * fade * 0xA0) << 24) | 0xFFFFFF);
@@ -373,8 +378,28 @@ public class MainMenuScreen extends Screen {
         }
         for (int i = 0; i < page.lines().size(); i++) {
             Motion motion = motion(incoming, i, n, p);
-            drawText(graphics, page.lines().get(i), motion.offset(), page.linesTop() + i * LINE + LINE / 2f, 1f, motion.alpha() * fade);
+            float in = appear(fade, i, n);
+            drawText(graphics, page.lines().get(i), motion.offset(), page.linesTop() + i * LINE + LINE / 2f + (1 - in) * RISE,
+                    1f, motion.alpha() * in);
         }
+    }
+
+    /**
+     * Titel an seinem Platz im Hauptmenü. Startbildschirm und Abblende zeichnen ihn genauso, damit er beim Übergang
+     * vom Startbildschirm über das Verbinden bis ins Menü einfach stehen bleibt.
+     */
+    static void drawMenuTitle(GuiGraphics graphics, Font font, float alpha) {
+        int width = graphics.guiWidth();
+        drawCentered(graphics, font, TITLE, width / 2f, graphics.guiHeight() / 2f + TITLE_OFFSET, fit(font, width, 3f), alpha);
+    }
+
+    /** Wunschgröße des Titels, aber nie breiter als der Bildschirm abzüglich Rand. */
+    private float fit(float scale) {
+        return fit(font, width, scale);
+    }
+
+    private static float fit(Font font, int width, float scale) {
+        return Math.min(scale, (width - 2f * MARGIN) / font.width(TITLE));
     }
 
     /** Fortschritt des i-ten von n Elementen, wenn die ganze Seite bei {@code progress} steht. */
@@ -401,21 +426,19 @@ public class MainMenuScreen extends Screen {
         return 1 + c3 * (x - 1) * (x - 1) * (x - 1) + c1 * (x - 1) * (x - 1);
     }
 
-    private static float introAlpha(float time) {
-        if (time < FADE_IN) return time / FADE_IN;
-        if (time < FADE_IN + HOLD) return 1;
-        return Math.max(0, (INTRO - time) / FADE_OUT);
-    }
-
     /** Text mittig um ({@code width / 2 + offsetX}, {@code centerY}). */
     private void drawText(GuiGraphics graphics, Component text, float offsetX, float centerY, float scale, float alpha) {
+        drawCentered(graphics, font, text, width / 2f + offsetX, centerY, scale, alpha);
+    }
+
+    private static void drawCentered(GuiGraphics graphics, Font font, Component text, float centerX, float centerY, float scale, float alpha) {
         // Unter Alpha 4/255 zeichnet Minecraft Text voll deckend, deshalb dann gar nicht zeichnen
         if (alpha < 0.02f) return;
 
         int color = ((int) (alpha * 255) << 24) | 0xFFFFFF;
 
         graphics.pose().pushPose();
-        graphics.pose().translate(width / 2f + offsetX, centerY, 0);
+        graphics.pose().translate(centerX, centerY, 0);
         graphics.pose().scale(scale, scale, 1);
         graphics.drawString(font, text, -font.width(text) / 2, -font.lineHeight / 2, color, true);
         graphics.pose().popPose();

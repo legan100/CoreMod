@@ -214,11 +214,11 @@ public final class MainMenu {
     public static void sendMenu(ServerPlayer player) {
         if (!isInMenu(player)) return;
         List<MainMenuNetwork.JobEntry> jobs = Arrays.stream(Job.values())
-                .filter(job -> PermissionManager.has(player.getUUID(), job.getPermission()))
+                .filter(job -> PermissionManager.mayChoose(player.getUUID(), job))
                 .map(MainMenuNetwork.JobEntry::of)
                 .toList();
-        boolean tf = PermissionManager.has(player.getUUID(), Job.TF.getPermission());
-        boolean fdl = PermissionManager.has(player.getUUID(), Job.FDL.getPermission());
+        boolean tf = PermissionManager.mayChoose(player.getUUID(), Job.TF);
+        boolean fdl = PermissionManager.mayChoose(player.getUUID(), Job.FDL);
         PacketDistributor.sendToPlayer(player, MainMenuNetwork.OpenMenu.of(jobs, tf, fdl));
     }
 
@@ -231,8 +231,8 @@ public final class MainMenu {
         UUID uuid = player.getUUID();
         if (!isInMenu(player)) return;
         // Der Client hat das Menü schon zu und wartet im Schwarz: bei jedem Abbruch bekommt er es wieder
-        // Im Menü hat der Spieler noch keinen Job, has() prüft hier also nur die Rolle
-        if (!PermissionManager.has(uuid, job.getPermission())) {
+        // Nur Jobs, die eine seiner Rollen wählen darf (roles.json)
+        if (!PermissionManager.mayChoose(uuid, job)) {
             sendMenu(player);
             return;
         }
@@ -458,7 +458,7 @@ public final class MainMenu {
         Zugeinsatz.remove(level, fahrt.train);
         PacketDistributor.sendToPlayer(player, MainMenuNetwork.FahrtState.NONE);
         enterMenu(player);
-        // Ohne Job gelten wieder nur die Rechte der Rolle
+        // Ohne Job hat er keine Rechte mehr
         player.server.getPlayerList().sendPlayerPermissionLevel(player);
     }
 

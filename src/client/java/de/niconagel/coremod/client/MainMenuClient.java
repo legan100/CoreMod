@@ -5,7 +5,6 @@ import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -19,7 +18,6 @@ import java.util.List;
 public final class MainMenuClient {
 
     private static boolean inMenu;
-    private static boolean introShown;
     /** F1-Zustand vor dem Menü; im Menü sind HUD, Hand und Block-Umrandung ausgeblendet. */
     private static boolean previousHideGui;
     /** Die Job-Wahl ist beim Server, das Menü zu. */
@@ -42,7 +40,7 @@ public final class MainMenuClient {
 
     /**
      * Vom Server ausgelöst: beim Join, noch einmal, wenn die Rolle geladen ist (dann ändern sich ggf. die Jobs), und wenn
-     * ein Start fehlgeschlagen ist (dann ohne Intro, das gibt es nur einmal pro Verbindung).
+     * ein Start fehlgeschlagen ist.
      */
     public static void open(List<CoremodClient.JobEntry> availableJobs, List<CoremodClient.Strecke> availableStrecken, Zugdaten trains,
                             List<CoremodClient.Abstellung> availableAbstellungen, List<CoremodClient.Stellwerk> availableStellwerke) {
@@ -58,7 +56,7 @@ public final class MainMenuClient {
         stellwerke = availableStellwerke;
 
         if (minecraft.screen instanceof MainMenuScreen screen) {
-            // Knöpfe neu aufbauen, ohne das Intro neu zu starten
+            // Knöpfe neu aufbauen, ohne sie neu einzublenden
             screen.resize(minecraft, screen.width, screen.height);
         }
     }
@@ -109,11 +107,6 @@ public final class MainMenuClient {
     }
 
     @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        introShown = false;
-    }
-
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         if (!inMenu) return;
 
@@ -132,7 +125,6 @@ public final class MainMenuClient {
             return;
         }
 
-        minecraft.setScreen(new MainMenuScreen(!introShown));
-        introShown = true;
+        minecraft.setScreen(new MainMenuScreen());
     }
 }

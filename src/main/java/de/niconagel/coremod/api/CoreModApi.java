@@ -3,7 +3,6 @@ package de.niconagel.coremod.api;
 import de.niconagel.coremod.mainmenu.MainMenu;
 import de.niconagel.coremod.permission.PermissionManager;
 
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -25,13 +24,8 @@ public final class CoreModApi {
         return MainMenu.getJob(player);
     }
 
-    /** Rechte der Rolle plus die des aktuellen Jobs. */
+    /** Rechte des aktuellen Jobs (jobs.json), im Hauptmenü keine. */
     public static boolean hasPermission(UUID player, String permission) {
         return PermissionManager.has(player, permission);
-    }
-
-    /** Die in der permissions.json eingetragenen Rechte der Gruppe (inkl. Wildcards). */
-    public static Set<String> getPermissions(Group group) {
-        return PermissionManager.getPermissions(group);
     }
 }

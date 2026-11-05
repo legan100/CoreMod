@@ -8,10 +8,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.Objects;
 import java.util.UUID;
 
 public class JoinListener {
+
+    private static final int REFRESH = 20 * 60;
 
     @SubscribeEvent
     public void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -47,6 +51,30 @@ public class JoinListener {
             // Wählbare Jobs hängen an der Rolle
             MainMenu.sendMenu(player);
         }, player.server);
+    }
+
+    /**
+     * Rollen ändern sich auf der Website: jede Minute neu laden. Bei Fehlern bleibt die alte Rolle.
+     * Ein laufender Job bleibt, neue Rollen zählen ab der nächsten Wahl im Menü.
+     */
+    @SubscribeEvent
+    public void onServerTick(ServerTickEvent.Post event) {
+        if (event.getServer().getTickCount() % REFRESH != 0) return;
+
+        for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+            UUID uuid = player.getUUID();
+            PermissionCache.PlayerPermission before = PermissionCache.get(uuid);
+            PermissionCache.loadAsync(uuid).thenRunAsync(() -> {
+                if (player.hasDisconnected()) {
+                    PermissionCache.remove(uuid);
+                    return;
+                }
+                if (Objects.equals(before, PermissionCache.get(uuid))) return;
+
+                Tablist.updatePlayer(player);
+                MainMenu.sendMenu(player);
+            }, event.getServer());
+        }
     }
 
     @SubscribeEvent

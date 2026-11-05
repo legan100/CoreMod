@@ -22,10 +22,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -38,18 +40,22 @@ public final class PermissionManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private static volatile Map<Group, Set<String>> permissions = Map.of();
+    /** Rolle → Namen der Jobs, die sie wählen darf. */
+    private static volatile Map<Group, Set<String>> roleJobs = Map.of();
     private static volatile Map<Job, Set<String>> jobPermissions = Map.of();
 
     private PermissionManager() {
     }
 
     /**
-     * Lädt die Rechte je Rolle (permissions.json) und je Job (jobs.json). Fehlt eine Datei, wird sie mit Standardwerten angelegt.
-     * Im Spiel gilt beides zusammen: die Rolle legt fest, welche Jobs man wählen darf, der Job, was man darin tun darf.
+     * Lädt die Jobs je Rolle (roles.json) und die Rechte je Job (jobs.json). Fehlt eine Datei, wird sie mit Standardwerten
+     * angelegt. Die Rollen von der Website legen nur fest, welche Jobs man wählen darf, Rechte gibt es nur vom Job.
      */
-    public static void load(Path groupFile, Path jobFile) {
-        permissions = read(groupFile, groupDefaults(), Group::byName, new EnumMap<>(Group.class));
+    public static void load(Path roleFile, Path jobFile) {
+        Map<Group, Set<String>> roles = read(roleFile, roleDefaults(), Group::byName, new EnumMap<>(Group.class));
+        roles.forEach((group, jobs) -> jobs.stream().filter(name -> Job.byName(name) == null).forEach(name ->
+                LOGGER.warn("[CoreMod] Unbekannter Job in {} bei {}: {}", roleFile, group.getDisplayName(), name)));
+        roleJobs = roles;
         jobPermissions = read(jobFile, jobDefaults(), Job::byName, new EnumMap<>(Job.class));
     }
 
@@ -85,11 +91,21 @@ public final class PermissionManager {
         return group == null ? Group.GAST : group;
     }
 
-    /** Rechte der Rolle plus die des aktuellen Jobs. Im Hauptmenü (noch kein Job) nur die der Rolle. */
+    /** Nur die Rechte des aktuellen Jobs. Im Hauptmenü (noch kein Job) keine. */
     public static boolean has(UUID uuid, String permission) {
         Job job = MainMenu.getJob(uuid);
-        return Permissions.matches(getPermissions(getGroup(uuid)), permission)
-                || job != null && Permissions.matches(getPermissions(job), permission);
+        return job != null && Permissions.matches(getPermissions(job), permission);
+    }
+
+    /**
+     * Darf der Spieler den Job im Menü wählen? Ja, wenn eine seiner Rollen von der Website ihn in der roles.json hat.
+     * Ohne bekannte Rolle (oder bis die API antwortet) gilt er als Gast.
+     */
+    public static boolean mayChoose(UUID uuid, Job job) {
+        List<Group> groups = PermissionCache.getRoles(uuid).stream().map(Group::byName).filter(Objects::nonNull).toList();
+        return (groups.isEmpty() ? List.of(Group.GAST) : groups).stream()
+                .flatMap(group -> roleJobs.getOrDefault(group, Set.of()).stream())
+                .anyMatch(name -> Job.byName(name) == job);
     }
 
     /**
@@ -109,10 +125,6 @@ public final class PermissionManager {
                 && !player.isFakePlayer()
                 && !has(player.getUUID(), BUILD_ANYWHERE)
                 && !BuildZones.allows(player.level().dimension(), pos, player.getUUID());
-    }
-
-    public static Set<String> getPermissions(Group group) {
-        return permissions.getOrDefault(group, Set.of());
     }
 
     public static Set<String> getPermissions(Job job) {
@@ -136,30 +148,38 @@ public final class PermissionManager {
         return has(uuid, GAMEMODE_SURVIVAL) ? GameType.SURVIVAL : GameType.ADVENTURE;
     }
 
-    /** Rollen: Kommunikation und welche Jobs man wählen darf. Alles fürs Spiel selbst kommt vom Job. */
-    private static Map<String, List<String>> groupDefaults() {
-        List<String> base = List.of(
-                command("help"), command("list"), command("msg"), command("tell"), command("w"), command("me"),
-                command("teammsg"), command("tm"), command("trigger"), COMMAND_COLOR, COMMAND_GROUP, CHAT,
-                Job.ZUSCHAUER.getPermission(), Job.BUILDER.getPermission(), Job.TF.getPermission(), Job.FDL.getPermission()
-        );
-        List<String> team = new ArrayList<>(base);
-        team.add(Job.TEAM.getPermission());
+    /** Welche Jobs eine Rolle wählen darf. Mehrere Rollen zählen zusammen, z.B. Builder + TF. */
+    private static Map<String, List<String>> roleDefaults() {
+        String zuschauer = Job.ZUSCHAUER.getDisplayName();
+        List<String> all = Arrays.stream(Job.values()).map(Job::getDisplayName).toList();
 
         Map<String, List<String>> defaults = new LinkedHashMap<>();
-        for (Group group : Group.values()) {
-            defaults.put(group.getDisplayName(), group == Group.DEVELOPER || group == Group.CHEF ? team : base);
-        }
+        defaults.put(Group.GAST.getDisplayName(), List.of(zuschauer));
+        defaults.put(Group.TF_AZUBI.getDisplayName(), List.of(zuschauer, Job.TF.getDisplayName()));
+        defaults.put(Group.TF.getDisplayName(), List.of(zuschauer, Job.TF.getDisplayName()));
+        defaults.put(Group.FDL_AZUBI.getDisplayName(), List.of(zuschauer, Job.FDL.getDisplayName()));
+        defaults.put(Group.FDL.getDisplayName(), List.of(zuschauer, Job.FDL.getDisplayName()));
+        defaults.put(Group.BUILDER.getDisplayName(), List.of(zuschauer, Job.BUILDER.getDisplayName()));
+        defaults.put(Group.DEVELOPER.getDisplayName(), all);
+        defaults.put(Group.CHEF.getDisplayName(), all);
         return defaults;
     }
 
     private static Map<String, List<String>> jobDefaults() {
-        List<String> spectator = List.of(MOVE, GAMEMODE_ADVENTURE, GAMEMODE_SPECTATOR, command("gamemode"));
+        // Kommunikation, in jedem Job
+        List<String> base = List.of(
+                command("help"), command("list"), command("msg"), command("tell"), command("w"), command("me"),
+                command("teammsg"), command("tm"), command("trigger"), COMMAND_COLOR, COMMAND_GROUP, CHAT
+        );
 
-        List<String> player = List.of(
+        List<String> spectator = new ArrayList<>(base);
+        spectator.addAll(List.of(MOVE, GAMEMODE_ADVENTURE, GAMEMODE_SPECTATOR, command("gamemode")));
+
+        List<String> player = new ArrayList<>(base);
+        player.addAll(List.of(
                 MOVE, INTERACT_BLOCK, INTERACT_ENTITY, CONTAINER, MOUNT, ITEM_USE, ITEM_DROP, ITEM_PICKUP,
                 ATTACK_ENTITY, GAMEMODE_ADVENTURE, GAMEMODE_SURVIVAL
-        );
+        ));
 
         List<String> builder = new ArrayList<>(player);
         builder.addAll(List.of(BLOCK_BREAK, BLOCK_PLACE, ENTITY_PLACE, FLY, GAMEMODE_CREATIVE, COMMAND_FLYSPEED,

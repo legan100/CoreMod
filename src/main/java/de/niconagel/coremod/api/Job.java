@@ -2,11 +2,9 @@ package de.niconagel.coremod.api;
 
 import lombok.Getter;
 
-import java.util.Locale;
-
 /**
- * Was ein Spieler gerade spielt, gewählt im Hauptmenü. Die Rechte im Spiel kommen vom Job (jobs.json),
- * welche Jobs ein Spieler wählen darf, von seiner Rolle über "job.&lt;name&gt;" (permissions.json).
+ * Was ein Spieler gerade spielt, gewählt im Hauptmenü. Alle Rechte im Spiel kommen nur vom Job (jobs.json),
+ * welche Jobs ein Spieler wählen darf, von seinen Rollen auf der Website (roles.json).
  */
 public enum Job {
     ZUSCHAUER("Zuschauer", "Die Welt ansehen, auch im Spectator-Modus."),
@@ -25,11 +23,6 @@ public enum Job {
     Job(String displayName, String description) {
         this.displayName = displayName;
         this.description = description;
-    }
-
-    /** Recht der Rolle, diesen Job zu wählen: "job.zuschauer", "job.builder", … */
-    public String getPermission() {
-        return "job." + name().toLowerCase(Locale.ROOT);
     }
 
     /** @return der Job zum Namen aus der jobs.json ("Builder" oder "BUILDER") oder null */

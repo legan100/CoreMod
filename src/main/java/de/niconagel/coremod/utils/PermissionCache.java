@@ -1,5 +1,6 @@
 package de.niconagel.coremod.utils;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.niconagel.coremod.utils.filemanager.FileManager;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -54,9 +56,9 @@ public final class PermissionCache {
 
         String url;
         if (uuid != null) {
-            url = API + "api/community/users?uuid=" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8);
+            url = API + "api/community/users/uuid/" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8) + "/roles";
         } else if (username != null && !username.isBlank()) {
-            url = API + "api/community/users?user=" + URLEncoder.encode(username, StandardCharsets.UTF_8);
+            url = API + "api/community/users/name/" + URLEncoder.encode(username, StandardCharsets.UTF_8) + "/roles";
         } else {
             throw new IOException("Es wurde weder eine UUID noch ein Spielername angegeben.");
         }
@@ -100,7 +102,7 @@ public final class PermissionCache {
         if (!publicKey.endsWith("-----END PUBLIC KEY-----")) throw new IOException("Client-Public-Key besitzt keinen gültigen PEM-Footer.");
 
         String publicKeyBase64 = Base64.getEncoder().encodeToString(publicKey.getBytes(StandardCharsets.UTF_8));
-        String url = API + "api/community/users?uuid=" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8);
+        String url = API + "api/community/users/uuid/" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8) + "/roles";
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -141,7 +143,7 @@ public final class PermissionCache {
         });
     }
 
-    private static PlayerPermission parsePlayerData(String response) throws IOException {
+    static PlayerPermission parsePlayerData(String response) throws IOException {
         try {
             JsonObject root = JsonParser.parseString(response).getAsJsonObject();
 
@@ -153,11 +155,23 @@ public final class PermissionCache {
 
             String username = getJsonString(data, "username");
             String role = getJsonString(data, "role");
+            // Der /roles-Endpunkt hat in "data" nur highest_role, "role" und "uuid" stehen außen
+            if (role == null) role = getJsonString(data, "highest_role");
+            if (role == null) role = getJsonString(root, "role");
             String apiUuid = getJsonString(data, "uuid");
+            if (apiUuid == null) apiUuid = getJsonString(root, "uuid");
 
             if (role == null || role.isBlank()) role = "Spieler";
 
-            return new PlayerPermission(username, apiUuid, role);
+            // Alle Rollen, z.B. ["Builder", "TF"]; ohne Liste nur die höchste
+            JsonElement list = data.has("roles") ? data.get("roles") : root.get("roles");
+            Set<String> roles = new HashSet<>();
+            if (list != null && list.isJsonArray()) {
+                list.getAsJsonArray().forEach(entry -> roles.add(entry.getAsString()));
+            }
+            if (roles.isEmpty()) roles.add(role);
+
+            return new PlayerPermission(username, apiUuid, role, Set.copyOf(roles));
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
@@ -196,6 +210,12 @@ public final class PermissionCache {
         return permission == null ? "Spieler" : permission.role();
     }
 
+    /** Alle Rollen von der Website, leer solange nichts geladen ist. */
+    public static Set<String> getRoles(UUID uuid) {
+        PlayerPermission permission = CACHE.get(uuid);
+        return permission == null ? Set.of() : permission.roles();
+    }
+
     public static PlayerPermission get(UUID uuid) {
         return CACHE.get(uuid);
     }
@@ -212,6 +232,7 @@ public final class PermissionCache {
         return Set.copyOf(CACHE.keySet());
     }
 
-    public record PlayerPermission(String username, String apiUuid, String role) {
+    /** @param role höchste Rolle (Tablist, Präfix), @param roles alle Rollen (welche Jobs man wählen darf) */
+    public record PlayerPermission(String username, String apiUuid, String role, Set<String> roles) {
     }
 }
