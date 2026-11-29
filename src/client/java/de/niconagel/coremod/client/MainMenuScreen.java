@@ -6,6 +6,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
@@ -57,8 +59,12 @@ public class MainMenuScreen extends Screen {
     private static final int HEADING_Y = 54;
     private static final int CONTENT_TOP = 70;
 
+    /** Ein Knopf samt horizontalem Versatz zur Bildschirmmitte, damit auch nebeneinander liegende Knöpfe animiert werden. */
+    private record PlacedButton(Button widget, float xOffset) {
+    }
+
     /** Eine Seite: Überschrift (im Hauptmenü null), Textzeilen ab {@code linesTop} und Knöpfe. */
-    private record Page(Component heading, List<Component> lines, int linesTop, List<Button> buttons) {
+    private record Page(Component heading, List<Component> lines, int linesTop, List<PlacedButton> buttons) {
     }
 
     /** Wie die Seiten gebaut werden, damit sie nach Größenänderungen neu entstehen. Unten liegt das Hauptmenü. */
@@ -72,7 +78,7 @@ public class MainMenuScreen extends Screen {
     private float switchedAt = -SWITCH;
 
     public MainMenuScreen() {
-        super(Component.literal("Hauptmenü"));
+        super(Component.translatable("coremod_client.menu.main_menu"));
         stack.add(this::menuPage);
     }
 
@@ -88,20 +94,35 @@ public class MainMenuScreen extends Screen {
     // ---------------------------------------------------------------- Seiten
 
     private Page menuPage() {
-        List<Button> buttons = List.of(
-                button("Spielen", b -> open(this::jobsPage)),
-                button("Einstellungen", b -> minecraft.setScreen(new ServerSettingsScreen(this))),
-                button("Beenden", b -> MainMenuClient.quit()));
-        for (int i = 0; i < buttons.size(); i++) {
-            buttons.get(i).setY(height / 2 + i * ROW);
-        }
+        // Wie der Startbildschirm, nur "Spielen" statt "Zum Server"; Einstellungen und Credits nebeneinander
+        int halfWidth = (BUTTON_WIDTH - 4) / 2;
+        PlacedButton play = button(Component.translatable("coremod_client.menu.play"), BUTTON_WIDTH, -BUTTON_WIDTH / 2f,
+                b -> open(this::jobsPage));
+        PlacedButton singleplayer = button(Component.translatable("coremod_client.menu.singleplayer"), BUTTON_WIDTH, -BUTTON_WIDTH / 2f,
+                b -> Startbildschirm.leave(new SelectWorldScreen(new Startbildschirm(false))));
+        PlacedButton options = button(Component.translatable("coremod_client.menu.options"), halfWidth, -BUTTON_WIDTH / 2f,
+                b -> minecraft.setScreen(new OptionsScreen(this, minecraft.options)));
+        PlacedButton credits = button(Component.translatable("coremod_client.menu.credits"), halfWidth, 2f,
+                b -> minecraft.setScreen(new Credits(this)));
+        PlacedButton quit = button(Component.translatable("coremod_client.menu.quit_game"), BUTTON_WIDTH, -BUTTON_WIDTH / 2f,
+                b -> MainMenuClient.quit());
+
+        List<PlacedButton> buttons = List.of(play, singleplayer, options, credits, quit);
+        // Vier Reihen: etwas höher anfangen, damit sie auch bei großer GUI-Skalierung ins Bild passen
+        int rows = 4;
+        int top = Math.min(height / 2, height - rows * ROW - 8);
+        play.widget().setY(top);
+        singleplayer.widget().setY(top + ROW);
+        options.widget().setY(top + 2 * ROW);
+        credits.widget().setY(top + 2 * ROW);
+        quit.widget().setY(top + 3 * ROW);
         return new Page(null, List.of(), 0, buttons);
     }
 
     private Page jobsPage() {
-        List<Button> buttons = new ArrayList<>();
+        List<PlacedButton> buttons = new ArrayList<>();
         for (CoremodClient.JobEntry job : MainMenuClient.jobs) {
-            Button button = button(job.name(), b -> {
+            PlacedButton placed = button(job.name(), b -> {
                 if (job.id().equals(TF)) {
                     open(() -> streckenPage(job));
                 } else if (job.id().equals(FDL)) {
@@ -110,42 +131,42 @@ public class MainMenuScreen extends Screen {
                     MainMenuClient.play(job, "");
                 }
             });
-            button.setTooltip(Tooltip.create(Component.literal(job.description())));
-            buttons.add(button);
+            placed.widget().setTooltip(Tooltip.create(Component.literal(job.description())));
+            buttons.add(placed);
         }
-        return subPage(Component.literal("Wähle deinen Job"), List.of(), buttons);
+        return subPage(Component.translatable("coremod_client.menu.choose_job"), List.of(), buttons);
     }
 
     /** Fahrdienstleiter: ein Knopf je Stellwerk, ein Klick startet dort. */
     private Page stellwerkPage(CoremodClient.JobEntry fdl) {
-        List<Button> buttons = new ArrayList<>();
+        List<PlacedButton> buttons = new ArrayList<>();
         for (CoremodClient.Stellwerk stellwerk : MainMenuClient.stellwerke) {
-            Button button = button(stellwerk.name(), b -> MainMenuClient.play(fdl, stellwerk.id()));
-            button.setTooltip(Tooltip.create(Component.literal("Bereich " + stellwerk.bereich().size() + " Blöcke")));
-            buttons.add(button);
+            PlacedButton placed = button(stellwerk.name(), b -> MainMenuClient.play(fdl, stellwerk.id()));
+            placed.widget().setTooltip(Tooltip.create(Component.literal("Bereich " + stellwerk.bereich().size() + " Blöcke")));
+            buttons.add(placed);
         }
-        List<Component> lines = buttons.isEmpty() ? List.of(gray("Noch keine Stellwerke eingerichtet.")) : List.of();
-        return subPage(Component.literal("Wähle ein Stellwerk"), lines, buttons);
+        List<Component> lines = buttons.isEmpty() ? List.of(gray(Component.translatable("coremod_client.menu.no_stellwerke"))) : List.of();
+        return subPage(Component.translatable("coremod_client.menu.choose_stellwerk"), lines, buttons);
     }
 
     private Page streckenPage(CoremodClient.JobEntry tf) {
-        List<Button> buttons = new ArrayList<>();
+        List<PlacedButton> buttons = new ArrayList<>();
         for (CoremodClient.Strecke strecke : MainMenuClient.strecken) {
             buttons.add(button(strecke.name(), b -> open(() -> routenPage(tf, strecke))));
         }
-        List<Component> lines = buttons.isEmpty() ? List.of(gray("Noch keine Strecken eingerichtet.")) : List.of();
-        return subPage(Component.literal("Wähle eine Strecke"), lines, buttons);
+        List<Component> lines = buttons.isEmpty() ? List.of(gray(Component.translatable("coremod_client.menu.no_strecken"))) : List.of();
+        return subPage(Component.translatable("coremod_client.menu.choose_strecke"), lines, buttons);
     }
 
     private Page routenPage(CoremodClient.JobEntry tf, CoremodClient.Strecke strecke) {
-        List<Button> buttons = new ArrayList<>();
+        List<PlacedButton> buttons = new ArrayList<>();
         for (CoremodClient.Route route : strecke.routes()) {
             String to = route.stops().isEmpty() ? "" : " nach " + route.stops().getLast().name();
-            Button button = button(route.name() + to, b -> open(() -> detailsPage(tf, route)));
-            button.setTooltip(Tooltip.create(Component.literal("TrainOS-Route " + route.number())));
-            buttons.add(button);
+            PlacedButton placed = button(route.name() + to, b -> open(() -> detailsPage(tf, route)));
+            placed.widget().setTooltip(Tooltip.create(Component.literal("TrainOS-Route " + route.number())));
+            buttons.add(placed);
         }
-        List<Component> lines = buttons.isEmpty() ? List.of(gray("Auf dieser Strecke gibt es noch keine Routen.")) : List.of();
+        List<Component> lines = buttons.isEmpty() ? List.of(gray(Component.translatable("coremod_client.menu.no_routes"))) : List.of();
         return subPage(Component.literal(strecke.name()), lines, buttons);
     }
 
@@ -172,17 +193,18 @@ public class MainMenuScreen extends Screen {
                 ? Component.literal("Keine Abstellung").withStyle(ChatFormatting.RED)
                 : gray("Bereitstellung in ").append(Component.literal(abstellung).withStyle(ChatFormatting.WHITE)));
         lines.add(gray("TrainOS-Route ").append(Component.literal(route.number()).withStyle(ChatFormatting.WHITE)));
-        Button start = button("Starten", b -> MainMenuClient.play(tf, route.number()));
-        return subPage(Component.literal("Routendetails"), lines, List.of(start));
+        PlacedButton start = button(Component.translatable("coremod_client.menu.start"), BUTTON_WIDTH, -BUTTON_WIDTH / 2f,
+                b -> MainMenuClient.play(tf, route.number()));
+        return subPage(Component.translatable("coremod_client.menu.route_details"), lines, List.of(start));
     }
 
     /**
      * Unterseite mit "Zurück" am Ende, Inhalt mittig unter der Überschrift.
      * ponytail: kein Scrollen, ab etwa 8 Einträgen läuft die Liste unten aus dem Bild; dann eine scrollbare Liste nehmen
      */
-    private Page subPage(Component heading, List<Component> lines, List<Button> buttons) {
-        List<Button> all = new ArrayList<>(buttons);
-        all.add(button("Zurück", b -> back()));
+    private Page subPage(Component heading, List<Component> lines, List<PlacedButton> buttons) {
+        List<PlacedButton> all = new ArrayList<>(buttons);
+        all.add(button(Component.translatable("coremod_client.menu.back"), BUTTON_WIDTH, -BUTTON_WIDTH / 2f, b -> back()));
 
         int textHeight = lines.isEmpty() ? 0 : lines.size() * LINE + 8;
         int total = textHeight + all.size() * ROW + 8;
@@ -191,15 +213,20 @@ public class MainMenuScreen extends Screen {
         int y = top + textHeight;
         for (int i = 0; i < all.size(); i++) {
             // "Zurück" etwas abgesetzt
-            all.get(i).setY(y + i * ROW + (i == all.size() - 1 ? 8 : 0));
+            all.get(i).widget().setY(y + i * ROW + (i == all.size() - 1 ? 8 : 0));
         }
         return new Page(heading, lines, top, all);
     }
 
     /** Nur für Eingaben registriert, gezeichnet wird in {@link #drawButtons} mit genauem Versatz. */
-    private Button button(String text, Button.OnPress onPress) {
-        return addWidget(Button.builder(Component.literal(text), onPress)
-                .bounds(width / 2 - BUTTON_WIDTH / 2, 0, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+    private PlacedButton button(String text, Button.OnPress onPress) {
+        return button(Component.literal(text), BUTTON_WIDTH, -BUTTON_WIDTH / 2f, onPress);
+    }
+
+    private PlacedButton button(Component text, int buttonWidth, float xOffset, Button.OnPress onPress) {
+        Button widget = addWidget(Button.builder(text, onPress)
+                .bounds(Math.round(width / 2f + xOffset), 0, buttonWidth, BUTTON_HEIGHT).build());
+        return new PlacedButton(widget, xOffset);
     }
 
     private static Component garniturLine(CoremodClient.Route route) {
@@ -211,6 +238,10 @@ public class MainMenuScreen extends Screen {
 
     private static MutableComponent gray(String text) {
         return Component.literal(text).withStyle(ChatFormatting.GRAY);
+    }
+
+    private static MutableComponent gray(MutableComponent text) {
+        return text.withStyle(ChatFormatting.GRAY);
     }
 
     // ---------------------------------------------------------------- Navigation
@@ -228,7 +259,7 @@ public class MainMenuScreen extends Screen {
 
     private void switchTo(Page next, boolean forward) {
         // Läuft noch ein Wechsel, verschwindet dessen alte Seite sofort
-        if (previous != null) previous.buttons().forEach(this::removeWidget);
+        if (previous != null) previous.buttons().forEach(b -> removeWidget(b.widget()));
         previous = current;
         current = next;
         this.forward = forward;
@@ -240,7 +271,7 @@ public class MainMenuScreen extends Screen {
     public void tick() {
         ticks++;
         if (previous != null && progress(ticks) >= 1) {
-            previous.buttons().forEach(this::removeWidget);
+            previous.buttons().forEach(b -> removeWidget(b.widget()));
             previous = null;
         }
     }
@@ -306,11 +337,12 @@ public class MainMenuScreen extends Screen {
     private void place(Page page, boolean incoming, float p, float fade) {
         int n = page.lines().size() + page.buttons().size();
         for (int i = 0; i < page.buttons().size(); i++) {
-            Button button = page.buttons().get(i);
+            PlacedButton placed = page.buttons().get(i);
+            Button button = placed.widget();
             Motion motion = motion(incoming, page.lines().size() + i, n, p);
             float alpha = motion.alpha() * appear(fade, page.lines().size() + i, n);
             // Ganze Pixel nur für Mausklicks, gezeichnet wird genau
-            button.setX(Math.round(buttonX(motion)));
+            button.setX(Math.round(buttonX(placed, motion)));
             button.setAlpha(alpha);
             button.visible = alpha > 0.02f;
             // Die alte Seite ist nur noch Animation
@@ -318,8 +350,8 @@ public class MainMenuScreen extends Screen {
         }
     }
 
-    private float buttonX(Motion motion) {
-        return width / 2f - BUTTON_WIDTH / 2f + motion.offset();
+    private float buttonX(PlacedButton placed, Motion motion) {
+        return width / 2f + placed.xOffset() + motion.offset();
     }
 
     /**
@@ -330,13 +362,14 @@ public class MainMenuScreen extends Screen {
                              int mouseX, int mouseY, float partialTick) {
         int n = page.lines().size() + page.buttons().size();
         for (int i = 0; i < page.buttons().size(); i++) {
-            Button button = page.buttons().get(i);
+            PlacedButton placed = page.buttons().get(i);
+            Button button = placed.widget();
             if (!button.visible) continue;
 
             Motion motion = motion(incoming, page.lines().size() + i, n, p);
             float rise = (1 - appear(fade, page.lines().size() + i, n)) * RISE;
             graphics.pose().pushPose();
-            graphics.pose().translate(buttonX(motion) - button.getX(), rise, 0);
+            graphics.pose().translate(buttonX(placed, motion) - button.getX(), rise, 0);
             button.render(graphics, mouseX, mouseY, partialTick);
             graphics.pose().popPose();
         }

@@ -345,6 +345,13 @@ public final class Weltauswahl {
         update(player, auswahl.moved(dimension(player), player.position()));
     }
 
+    /** Bricht eine laufende Weltauswahl ab, z. B. bei Rückkehr ins Menü. */
+    public static void cancel(ServerPlayer player) {
+        if (ACTIVE.remove(player.getUUID()) != null) {
+            PacketDistributor.sendToPlayer(player, AuswahlState.INACTIVE);
+        }
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         ACTIVE.remove(event.getEntity().getUUID());

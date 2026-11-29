@@ -105,7 +105,8 @@ public final class BereichAuswahl {
 
     @SubscribeEvent
     public static void onRenderLabels(RenderLevelStageEvent event) {
-        if (state.step() == 0 || state.spawn().isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (state.step() == 0 || !GameplaySettings.showEditorLabels() || state.spawn().isEmpty()
+                || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         Weltauswahl.label(Weltauswahl.labelPose(event), buffers, event.getCamera(), state.spawn().getFirst(),
                 Component.literal("Spawn"), 3.0f, 1);
@@ -140,37 +141,39 @@ public final class BereichAuswahl {
 
     /** Quader von (x0, y0, z0) bis (x1, y1, z1), Raster auf allen sechs Seiten, Kanten kräftiger. */
     private static void box(VertexConsumer lines, PoseStack.Pose pose, int x0, int y0, int z0, int x1, int y1, int z1) {
-        int grid = 0x55FFFF;
-        int sx = Math.max(1, (x1 - x0) / MAX_GRID);
-        int sy = Math.max(1, (y1 - y0) / MAX_GRID);
-        int sz = Math.max(1, (z1 - z0) / MAX_GRID);
+        if (GameplaySettings.showSignalboxGrid()) {
+            int grid = 0x55FFFF;
+            int sx = Math.max(1, (x1 - x0) / MAX_GRID);
+            int sy = Math.max(1, (y1 - y0) / MAX_GRID);
+            int sz = Math.max(1, (z1 - z0) / MAX_GRID);
 
-        // Linien in X-Richtung: auf Boden/Decke je Z, auf den Seiten in Z je Y
-        for (int z = z0; z <= z1; z += sz) {
-            line(lines, pose, x0, y0, z, x1, y0, z, grid, 90);
-            line(lines, pose, x0, y1, z, x1, y1, z, grid, 90);
-        }
-        for (int y = y0; y <= y1; y += sy) {
-            line(lines, pose, x0, y, z0, x1, y, z0, grid, 90);
-            line(lines, pose, x0, y, z1, x1, y, z1, grid, 90);
-        }
-        // in Y-Richtung: auf den Seiten in Z je X, auf den Seiten in X je Z
-        for (int x = x0; x <= x1; x += sx) {
-            line(lines, pose, x, y0, z0, x, y1, z0, grid, 90);
-            line(lines, pose, x, y0, z1, x, y1, z1, grid, 90);
-        }
-        for (int z = z0; z <= z1; z += sz) {
-            line(lines, pose, x0, y0, z, x0, y1, z, grid, 90);
-            line(lines, pose, x1, y0, z, x1, y1, z, grid, 90);
-        }
-        // in Z-Richtung: auf Boden/Decke je X, auf den Seiten in X je Y
-        for (int x = x0; x <= x1; x += sx) {
-            line(lines, pose, x, y0, z0, x, y0, z1, grid, 90);
-            line(lines, pose, x, y1, z0, x, y1, z1, grid, 90);
-        }
-        for (int y = y0; y <= y1; y += sy) {
-            line(lines, pose, x0, y, z0, x0, y, z1, grid, 90);
-            line(lines, pose, x1, y, z0, x1, y, z1, grid, 90);
+            // Linien in X-Richtung: auf Boden/Decke je Z, auf den Seiten in Z je Y
+            for (int z = z0; z <= z1; z += sz) {
+                line(lines, pose, x0, y0, z, x1, y0, z, grid, 90);
+                line(lines, pose, x0, y1, z, x1, y1, z, grid, 90);
+            }
+            for (int y = y0; y <= y1; y += sy) {
+                line(lines, pose, x0, y, z0, x1, y, z0, grid, 90);
+                line(lines, pose, x0, y, z1, x1, y, z1, grid, 90);
+            }
+            // in Y-Richtung: auf den Seiten in Z je X, auf den Seiten in X je Z
+            for (int x = x0; x <= x1; x += sx) {
+                line(lines, pose, x, y0, z0, x, y1, z0, grid, 90);
+                line(lines, pose, x, y0, z1, x, y1, z1, grid, 90);
+            }
+            for (int z = z0; z <= z1; z += sz) {
+                line(lines, pose, x0, y0, z, x0, y1, z, grid, 90);
+                line(lines, pose, x1, y0, z, x1, y1, z, grid, 90);
+            }
+            // in Z-Richtung: auf Boden/Decke je X, auf den Seiten in X je Y
+            for (int x = x0; x <= x1; x += sx) {
+                line(lines, pose, x, y0, z0, x, y0, z1, grid, 90);
+                line(lines, pose, x, y1, z0, x, y1, z1, grid, 90);
+            }
+            for (int y = y0; y <= y1; y += sy) {
+                line(lines, pose, x0, y, z0, x0, y, z1, grid, 90);
+                line(lines, pose, x1, y, z0, x1, y, z1, grid, 90);
+            }
         }
 
         // Die zwölf Kanten

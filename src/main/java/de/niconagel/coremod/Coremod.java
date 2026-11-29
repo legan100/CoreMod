@@ -38,6 +38,7 @@ public class Coremod {
         Group.register(event.getDispatcher());
         FlySpeed.register(event.getDispatcher());
         MainMenuCommand.register(event.getDispatcher());
+        ServerControl.register(event.getDispatcher());
     }
 
 }

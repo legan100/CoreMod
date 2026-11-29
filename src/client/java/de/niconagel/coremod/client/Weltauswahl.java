@@ -139,7 +139,7 @@ public final class Weltauswahl {
 
     @SubscribeEvent
     public static void onRenderLabels(RenderLevelStageEvent event) {
-        if (!active() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (!active() || !GameplaySettings.showEditorLabels() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         PoseStack poseStack = labelPose(event);
         for (CoremodClient.Marker marker : state.markers()) {

@@ -1,0 +1,19 @@
+{
+  "coremod_client.menu.play": "Spielen",
+  "coremod_client.menu.to_server": "Zum Server",
+  "coremod_client.menu.singleplayer": "Einzelspieler",
+  "coremod_client.menu.options": "Einstellungen",
+  "coremod_client.menu.credits": "Credits",
+  "coremod_client.menu.quit_game": "Spiel beenden",
+  "coremod_client.menu.main_menu": "Hauptmenü",
+  "coremod_client.menu.disconnect": "Trennen",
+  "coremod_client.menu.back": "Zurück",
+  "coremod_client.menu.start": "Starten",
+  "coremod_client.menu.choose_job": "Wähle deinen Job",
+  "coremod_client.menu.choose_stellwerk": "Wähle ein Stellwerk",
+  "coremod_client.menu.choose_strecke": "Wähle eine Strecke",
+  "coremod_client.menu.no_stellwerke": "Noch keine Stellwerke eingerichtet.",
+  "coremod_client.menu.no_strecken": "Noch keine Strecken eingerichtet.",
+  "coremod_client.menu.no_routes": "Auf dieser Strecke gibt es noch keine Routen.",
+  "coremod_client.menu.route_details": "Routendetails"
+}

@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.mojang.logging.LogUtils;
 import de.niconagel.coremod.Coremod;
 import de.niconagel.coremod.api.Job;
+import de.niconagel.coremod.fdl.StellwerkAuswahl;
 import de.niconagel.coremod.fdl.Stellwerke;
 import de.niconagel.coremod.fdl.Stellwerksgrenze;
 import de.niconagel.coremod.permission.PermissionListener;
@@ -13,6 +14,7 @@ import de.niconagel.coremod.permission.PermissionManager;
 import de.niconagel.coremod.tf.Abstellungen;
 import de.niconagel.coremod.tf.Garnituren;
 import de.niconagel.coremod.tf.Strecken;
+import de.niconagel.coremod.tf.Weltauswahl;
 import de.niconagel.coremod.tf.Zugeinsatz;
 import de.niconagel.coremod.utils.Grenze;
 import net.minecraft.ChatFormatting;
@@ -207,6 +209,12 @@ public final class MainMenu {
         sendMenu(player);
     }
 
+    public static void refreshMenus(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (isInMenu(player)) sendMenu(player);
+        }
+    }
+
     /**
      * Öffnet das Menü bzw. aktualisiert die wählbaren Jobs. Beim Join gilt der Spieler bis zur API-Antwort als Gast,
      * deshalb schickt der JoinListener die Jobs nach dem Laden der Rolle noch einmal.
@@ -281,9 +289,10 @@ public final class MainMenu {
         CompoundTag back = player.getPersistentData().getCompound(RETURN_KEY);
         player.getPersistentData().remove(RETURN_KEY);
 
-        // Fähigkeiten an den Job anpassen, Fliegen nur wenn vorher geflogen und weiterhin erlaubt
+        // Fähigkeiten und Spielmodus an den Job anpassen, Fliegen nur wenn vorher geflogen und weiterhin erlaubt
         AttributeInstance flight = player.getAttribute(NeoForgeMod.CREATIVE_FLIGHT);
         if (flight != null) flight.removeModifier(MENU_FLIGHT);
+        player.setGameMode(PermissionManager.defaultGameMode(uuid));
         PermissionListener.applyAbilities(player);
         Abilities abilities = player.getAbilities();
         abilities.flying = false;
@@ -459,6 +468,25 @@ public final class MainMenu {
         PacketDistributor.sendToPlayer(player, MainMenuNetwork.FahrtState.NONE);
         enterMenu(player);
         // Ohne Job hat er keine Rechte mehr
+        player.server.getPlayerList().sendPlayerPermissionLevel(player);
+    }
+
+    /** Schickt den Spieler jederzeit (z. B. per /menu oder Pause-Menü) zurück ins Server-Hauptmenü. */
+    public static void returnToMenu(ServerPlayer player) {
+        if (isInMenu(player)) {
+            sendMenu(player);
+            return;
+        }
+        Weltauswahl.cancel(player);
+        StellwerkAuswahl.cancel(player);
+        Fahrt fahrt = FAHRTEN.remove(player.getUUID());
+        JOBS.remove(player.getUUID());
+        if (fahrt != null) {
+            player.stopRiding();
+            Zugeinsatz.remove(level(player.server, fahrt.dimension), fahrt.train);
+            PacketDistributor.sendToPlayer(player, MainMenuNetwork.FahrtState.NONE);
+        }
+        enterMenu(player);
         player.server.getPlayerList().sendPlayerPermissionLevel(player);
     }
 

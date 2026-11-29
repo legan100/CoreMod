@@ -8,10 +8,17 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyFactory;
+import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.MGF1ParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
 
 /**
@@ -28,6 +35,29 @@ public final class ResponseCrypto {
         String base64 = pem.replaceAll("-----[A-Z ]+-----|\\s", "");
         return KeyFactory.getInstance("RSA")
                 .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)));
+    }
+
+    /** Liest den eigenen Private Key; fehlt die Datei, wird ein neues RSA-Paar erzeugt und gespeichert. */
+    public static PrivateKey loadOrCreate(Path file) throws IOException, GeneralSecurityException {
+        if (Files.exists(file)) return readPrivateKey(Files.readString(file, StandardCharsets.UTF_8));
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        PrivateKey key = generator.generateKeyPair().getPrivate();
+        if (file.getParent() != null) Files.createDirectories(file.getParent());
+        Files.writeString(file, pem("PRIVATE KEY", key.getEncoded()), StandardCharsets.UTF_8);
+        return key;
+    }
+
+    /** Der passende Public Key als PEM, so wie trainOS ihn im Header "X-Client-Public-Key" erwartet. */
+    public static String publicKeyPem(PrivateKey key) throws GeneralSecurityException {
+        RSAPrivateCrtKey rsa = (RSAPrivateCrtKey) key;
+        PublicKey publicKey = KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(rsa.getModulus(), rsa.getPublicExponent()));
+        return pem("PUBLIC KEY", publicKey.getEncoded());
+    }
+
+    private static String pem(String type, byte[] der) {
+        String base64 = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(der);
+        return "-----BEGIN " + type + "-----\n" + base64 + "\n-----END " + type + "-----";
     }
 
     /** Alle Parameter Base64-kodiert, so wie sie im "payload" der API stehen. */

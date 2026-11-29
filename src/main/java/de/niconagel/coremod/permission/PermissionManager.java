@@ -148,6 +148,22 @@ public final class PermissionManager {
         return has(uuid, GAMEMODE_SURVIVAL) ? GameType.SURVIVAL : GameType.ADVENTURE;
     }
 
+    /** Standard-Spielmodus eines Jobs beim Wechsel ins Spiel: Creative vor Survival vor Adventure vor Spectator. */
+    public static GameType defaultGameMode(Job job) {
+        Set<String> perms = getPermissions(job);
+        if (Permissions.matches(perms, GAMEMODE_CREATIVE)) return GameType.CREATIVE;
+        if (Permissions.matches(perms, GAMEMODE_SURVIVAL)) return GameType.SURVIVAL;
+        if (Permissions.matches(perms, GAMEMODE_ADVENTURE)) return GameType.ADVENTURE;
+        if (Permissions.matches(perms, GAMEMODE_SPECTATOR)) return GameType.SPECTATOR;
+        return GameType.ADVENTURE;
+    }
+
+    /** Standard-Spielmodus für den aktuellen Job des Spielers. */
+    public static GameType defaultGameMode(UUID uuid) {
+        Job job = MainMenu.getJob(uuid);
+        return job == null ? GameType.ADVENTURE : defaultGameMode(job);
+    }
+
     /** Welche Jobs eine Rolle wählen darf. Mehrere Rollen zählen zusammen, z.B. Builder + TF. */
     private static Map<String, List<String>> roleDefaults() {
         String zuschauer = Job.ZUSCHAUER.getDisplayName();
@@ -173,11 +189,11 @@ public final class PermissionManager {
         );
 
         List<String> spectator = new ArrayList<>(base);
-        spectator.addAll(List.of(MOVE, GAMEMODE_ADVENTURE, GAMEMODE_SPECTATOR, command("gamemode")));
+        spectator.addAll(List.of(MOVE, MOUNT, GAMEMODE_ADVENTURE, GAMEMODE_SPECTATOR, command("gamemode")));
 
         List<String> player = new ArrayList<>(base);
         player.addAll(List.of(
-                MOVE, INTERACT_BLOCK, INTERACT_ENTITY, CONTAINER, MOUNT, ITEM_USE, ITEM_DROP, ITEM_PICKUP,
+                MOVE, INTERACT_BLOCK, INTERACT_ENTITY, CONTAINER, MOUNT, MR_DRIVE, ITEM_USE, ITEM_DROP, ITEM_PICKUP,
                 ATTACK_ENTITY, GAMEMODE_ADVENTURE, GAMEMODE_SURVIVAL
         ));
 

@@ -6,6 +6,7 @@ import de.niconagel.coremod.api.Permissions;
 import de.niconagel.coremod.mainmenu.MainMenu;
 import de.niconagel.coremod.mainmenu.MainMenuNetwork;
 import de.niconagel.coremod.permission.PermissionManager;
+import de.niconagel.coremod.tf.TrainOsRoutes;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.RotationArgument;
@@ -40,7 +41,9 @@ public final class MainMenuCommand {
                                 .then(Commands.literal("trains")
                                         .executes(context -> openEditor(context.getSource(), MainMenuNetwork.OpenEditor.TRAINS)))
                                 .then(Commands.literal("spawns")
-                                        .executes(context -> openEditor(context.getSource(), MainMenuNetwork.OpenEditor.SPAWNS))))
+                                        .executes(context -> openEditor(context.getSource(), MainMenuNetwork.OpenEditor.SPAWNS)))
+                                .then(Commands.literal("sync")
+                                        .executes(context -> syncRoutes(context.getSource()))))
                         .then(Commands.literal("stellwerk")
                                 .executes(context -> openEditor(context.getSource(), MainMenuNetwork.OpenEditor.STELLWERK)))
                         .then(Commands.literal("setview")
@@ -56,10 +59,32 @@ public final class MainMenuCommand {
                                                     return setView(context.getSource(), Vec3Argument.getVec3(context, "pos"), rotation.y, rotation.x);
                                                 }))))
         );
+        dispatcher.register(
+                Commands.literal("menu")
+                        .executes(context -> {
+                            MainMenu.returnToMenu(context.getSource().getPlayerOrException());
+                            return 1;
+                        })
+        );
     }
 
     private static int openEditor(CommandSourceStack source, int editor) throws CommandSyntaxException {
         PacketDistributor.sendToPlayer(source.getPlayerOrException(), MainMenuNetwork.OpenEditor.of(editor));
+        return 1;
+    }
+
+    private static int syncRoutes(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("Synchronisiere trainOS-Routen..."), false);
+        TrainOsRoutes.sync(source.getServer()).whenComplete((result, error) -> source.getServer().execute(() -> {
+            if (error != null) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                source.sendFailure(Component.literal("trainOS-Sync fehlgeschlagen: " + cause.getMessage()));
+                return;
+            }
+            source.sendSuccess(() -> Component.literal(String.format(
+                    "trainOS-Sync abgeschlossen: %d Garnituren, %d Abstellungen, %d Routen (%d Gleise / %d Halte übersprungen).",
+                    result.garnituren(), result.abstellungen(), result.routes(), result.skippedGleise(), result.skippedStops())), true);
+        }));
         return 1;
     }
 

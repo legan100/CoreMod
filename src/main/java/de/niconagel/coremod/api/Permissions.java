@@ -68,6 +68,8 @@ public final class Permissions {
     public static final String MR_TRACK_EDIT = "modernrailroading.track.edit";
     /** /mr switch und /mr dkw: Weichen stellen. */
     public static final String MR_SWITCH = "modernrailroading.switch";
+    /** Züge steuern (Fahrschalter, Bremse, Richtungswender, Pfeife, Licht, Abkuppeln). */
+    public static final String MR_DRIVE = "modernrailroading.drive";
 
     // CoreMod-Befehle (alle Befehle folgen dem Schema "command.<name>", siehe command())
     public static final String COMMAND_UHRZEIT = command("uhrzeit");
@@ -78,6 +80,8 @@ public final class Permissions {
     public static final String COMMAND_FLYSPEED_OTHERS = command("flyspeed.others");
     /** /mainmenu setview: Hintergrund-View des Hauptmenüs setzen. */
     public static final String COMMAND_MAINMENU = command("mainmenu");
+    public static final String COMMAND_STOPSERVER = command("stopserver");
+    public static final String COMMAND_RESTARTSERVER = command("restartserver");
 
     /**
      * Recht für einen beliebigen Befehl, auch Vanilla und andere Mods: "gamemode" → "command.gamemode".

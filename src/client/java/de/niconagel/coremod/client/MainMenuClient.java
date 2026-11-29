@@ -1,10 +1,15 @@
 package de.niconagel.coremod.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -17,7 +22,10 @@ import java.util.List;
 @EventBusSubscriber(modid = CoremodClient.MOD_ID, value = Dist.CLIENT)
 public final class MainMenuClient {
 
-    private static boolean inMenu;
+    /** Im Hauptmenü auf dem Server (auch in Einstellungen/Credits von dort); dann läuft die Menümusik. */
+    static boolean inMenu;
+    /** Server hat CoreMod (OpenMenu-Kanal), aber das erste OpenMenu steht nach dem Login noch aus. */
+    private static boolean awaitingMenu;
     /** F1-Zustand vor dem Menü; im Menü sind HUD, Hand und Block-Umrandung ausgeblendet. */
     private static boolean previousHideGui;
     /** Die Job-Wahl ist beim Server, das Menü zu. */
@@ -34,6 +42,9 @@ public final class MainMenuClient {
     static List<CoremodClient.Abstellung> abstellungen = List.of();
     /** Vom Server: Stellwerke für Fahrdienstleiter. */
     static List<CoremodClient.Stellwerk> stellwerke = List.of();
+    /** Ausgewählter Job im laufenden Spiel (TF, FDL, BUILDER, TEAM, ZUSCHAUER) oder null im Menü / Einzelspieler. */
+    private static String pendingJob;
+    private static String activeJob;
 
     private MainMenuClient() {
     }
@@ -48,7 +59,10 @@ public final class MainMenuClient {
         if (!inMenu) {
             previousHideGui = minecraft.options.hideGui;
         }
+        awaitingMenu = false;
         inMenu = true;
+        pendingJob = null;
+        activeJob = null;
         jobs = availableJobs;
         strecken = availableStrecken;
         zugdaten = trains;
@@ -72,6 +86,7 @@ public final class MainMenuClient {
         if (Abblende.active()) return;
         playSent = false;
         started = false;
+        pendingJob = job.id();
         Abblende.toWorld(() -> {
             leave();
             PacketDistributor.sendToServer(new CoremodClient.Play(job.id(), route));
@@ -83,6 +98,14 @@ public final class MainMenuClient {
     /** Vom Server: der Spieler ist am Ziel (Teleport und ggf. Zug sind durch). */
     static void started() {
         started = true;
+        if (pendingJob != null) {
+            activeJob = pendingJob;
+            pendingJob = null;
+        }
+    }
+
+    static String activeJob() {
+        return activeJob;
     }
 
     /** Ist der Abschnitt der Welt gebaut, in dem der Spieler steht? Vorher sähe man nach dem Teleport ins Leere. */
@@ -101,9 +124,32 @@ public final class MainMenuClient {
         minecraft.stop();
     }
 
+    static boolean awaitingMenu() {
+        return awaitingMenu;
+    }
+
     private static void leave() {
+        if (!inMenu) return;
         inMenu = false;
         Minecraft.getInstance().options.hideGui = previousHideGui;
+    }
+
+    @SubscribeEvent
+    public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientPacketListener connection = minecraft.getConnection();
+        awaitingMenu = connection != null && !minecraft.isLocalServer() && connection.hasChannel(CoremodClient.OpenMenu.TYPE);
+        pendingJob = null;
+        activeJob = null;
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (event.getPlayer() == null) return;
+        awaitingMenu = false;
+        pendingJob = null;
+        activeJob = null;
+        leave();
     }
 
     @SubscribeEvent
@@ -113,15 +159,18 @@ public final class MainMenuClient {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
             // Verbindung getrennt
+            awaitingMenu = false;
             leave();
             return;
         }
 
         minecraft.options.hideGui = true;
 
-        if (minecraft.screen instanceof MainMenuScreen
-                || minecraft.screen instanceof ServerSettingsScreen
-                || minecraft.screen instanceof ReceivingLevelScreen) {
+        // Nur zurück ins Menü, wenn der Spieler in der Welt gelandet ist (Menü zu, Pause, Chat, Inventar); Bildschirme aus
+        // dem Menü (Einstellungen samt Unterseiten, Credits, Laden) bleiben offen
+        Screen screen = minecraft.screen;
+        if (screen != null && !(screen instanceof PauseScreen) && !(screen instanceof ChatScreen)
+                && !(screen instanceof AbstractContainerScreen<?>)) {
             return;
         }
 

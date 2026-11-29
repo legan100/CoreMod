@@ -1,5 +1,6 @@
 package de.niconagel.coremod.permission;
 
+import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.common.entity.RailVehicleEntity;
 import com.mojang.brigadier.context.CommandContextBuilder;
 import de.niconagel.coremod.Coremod;
 import de.niconagel.coremod.api.Permissions;
@@ -10,6 +11,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -180,11 +183,28 @@ public final class PermissionListener {
 
     @SubscribeEvent
     public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getTarget() instanceof RailVehicleEntity vehicle) {
+            if (denied(event.getEntity(), Permissions.MOUNT)) {
+                event.setCanceled(true);
+                return;
+            }
+            if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player
+                    && player.getVehicle() != vehicle) {
+                player.startRiding(vehicle, true);
+            }
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            return;
+        }
         if (denied(event.getEntity(), Permissions.INTERACT_ENTITY)) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (event.getTarget() instanceof RailVehicleEntity) {
+            if (deniedSilently(event.getEntity(), Permissions.MOUNT)) event.setCanceled(true);
+            return;
+        }
         if (denied(event.getEntity(), Permissions.INTERACT_ENTITY)) event.setCanceled(true);
     }
 
@@ -278,6 +298,7 @@ public final class PermissionListener {
             if (part.getNodes().isEmpty()) continue;
 
             String name = part.getNodes().get(0).getNode().getName();
+            if ("menu".equals(name) && part == context) continue;
             if (deniedSilently(player, Permissions.command(name))) {
                 event.setCanceled(true);
                 player.sendSystemMessage(Component.literal("Dazu hast du keine Rechte: /" + name).withStyle(ChatFormatting.RED));

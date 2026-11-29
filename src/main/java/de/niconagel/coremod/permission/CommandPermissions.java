@@ -73,6 +73,10 @@ public final class CommandPermissions {
         // Manche Mods hängen denselben Knoten mehrfach ein
         if (!done.add(node)) return;
 
+        if (top && "menu".equals(path)) {
+            field.set(node, (Predicate<CommandSourceStack>) source -> source.getPlayer() != null && !source.getPlayer().isFakePlayer());
+            return;
+        }
         Predicate<CommandSourceStack> original = node.getRequirement();
         String permission = Permissions.command(path);
         field.set(node, (Predicate<CommandSourceStack>) source -> {

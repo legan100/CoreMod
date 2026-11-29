@@ -27,11 +27,24 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class PermissionCache {
 
     private static final String API = "https://tfs-in-der-blockwelt.themineattack.de/";
+    /** trainOS-Schlüssel, falls in CoreMod/api.yml keiner steht. Nur in der Server-Jar, nie in der Client-Mod. */
+    private static final String DEFAULT_API_KEY = "rV5euVyJ47qd6Y15UjJAoH7726GRzkyn";
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final Map<UUID, PlayerPermission> CACHE = new ConcurrentHashMap<>();
     private static final Path PRIVATE_KEY = Path.of("CoreMod/client_private.pem");
 
     private PermissionCache() {
+    }
+
+    public static String apiBaseUrl() {
+        return API;
+    }
+
+    public static String apiKey() {
+        SetupManager setupManager = SetupManager.getInstance();
+        FileManager config = setupManager == null ? null : setupManager.getRestFileManager();
+        String apiKey = config == null ? null : config.getYamlValue("apikey");
+        return (apiKey == null || apiKey.equalsIgnoreCase("null") || apiKey.isBlank()) ? DEFAULT_API_KEY : apiKey;
     }
 
     public static void load(UUID uuid, String username) throws IOException, InterruptedException {
@@ -41,11 +54,16 @@ public final class PermissionCache {
         FileManager config = setupManager.getRestFileManager();
         if (config == null) throw new IllegalStateException("api.yml wurde noch nicht geladen.");
 
-        String apiKey = config.getYamlValue("apikey");
+        String apiKey = apiKey();
         String publicKey = config.getYamlValue("client-public-key");
-
-        if (apiKey == null || apiKey.equalsIgnoreCase("null") || apiKey.isBlank()) throw new IOException("Kein API-Key in CoreMod/api.yml.");
-        if (publicKey == null || publicKey.equalsIgnoreCase("null") || publicKey.isBlank()) throw new IOException("Kein Client-Public-Key in CoreMod/api.yml.");
+        if (publicKey == null || publicKey.equalsIgnoreCase("null") || publicKey.isBlank()) {
+            // Ohne Eintrag: eigenes Schlüsselpaar (CoreMod/client_private.pem, wird beim ersten Mal erzeugt)
+            try {
+                publicKey = ResponseCrypto.publicKeyPem(ResponseCrypto.loadOrCreate(PRIVATE_KEY));
+            } catch (GeneralSecurityException e) {
+                throw new IOException(PRIVATE_KEY + " ist kein gültiger Private Key.", e);
+            }
+        }
 
         publicKey = publicKey.replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n").trim();
 
@@ -83,42 +101,7 @@ public final class PermissionCache {
 
     public static void load(UUID uuid) throws IOException, InterruptedException {
         if (uuid == null) throw new IOException("Es wurde keine UUID angegeben.");
-
-        SetupManager setupManager = SetupManager.getInstance();
-        if (setupManager == null) throw new IllegalStateException("SetupManager wurde noch nicht initialisiert.");
-
-        FileManager config = setupManager.getRestFileManager();
-        if (config == null) throw new IllegalStateException("api.yml wurde noch nicht geladen.");
-
-        String apiKey = config.getYamlValue("apikey");
-        String publicKey = config.getYamlValue("client-public-key");
-
-        if (apiKey == null || apiKey.equalsIgnoreCase("null") || apiKey.isBlank()) throw new IOException("Kein API-Key in CoreMod/api.yml.");
-        if (publicKey == null || publicKey.equalsIgnoreCase("null") || publicKey.isBlank()) throw new IOException("Kein Client-Public-Key in CoreMod/api.yml.");
-
-        publicKey = publicKey.replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n").trim();
-
-        if (!publicKey.startsWith("-----BEGIN PUBLIC KEY-----")) throw new IOException("Client-Public-Key besitzt keinen gültigen PEM-Header.");
-        if (!publicKey.endsWith("-----END PUBLIC KEY-----")) throw new IOException("Client-Public-Key besitzt keinen gültigen PEM-Footer.");
-
-        String publicKeyBase64 = Base64.getEncoder().encodeToString(publicKey.getBytes(StandardCharsets.UTF_8));
-        String url = API + "api/community/users/uuid/" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8) + "/roles";
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Accept", "application/json")
-                .header("X-API-Key", apiKey)
-                .header("X-Client-Public-Key", publicKeyBase64)
-                .header("User-Agent", "CoreMod/1.0")
-                .GET()
-                .build();
-
-        HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-        if (response.statusCode() != 200) throw new IOException("API HTTP " + response.statusCode() + ": " + response.body());
-
-        PlayerPermission permission = parsePlayerData(response.body());
-        CACHE.put(uuid, permission);
+        load(uuid, null);
     }
 
     public static CompletableFuture<Void> loadAsync(UUID uuid, String username) {

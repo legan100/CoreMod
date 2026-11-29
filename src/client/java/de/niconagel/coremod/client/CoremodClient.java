@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -19,7 +20,8 @@ import java.util.List;
 
 /**
  * Client-Teil von CoreMod: Hauptmenü und Editoren. Alles öffnet sich ausschließlich auf Anweisung des Servers,
- * auf Servern ohne CoreMod (und im Einzelspieler) macht die Mod also nichts. Ausnahmen: {@link Startbildschirm} und {@link ContentSync}.
+ * auf Servern ohne CoreMod (und im Einzelspieler) macht die Mod also nichts. Ausnahmen: {@link Startbildschirm}, {@link ContentSync}
+ * und {@link DhSync} (nur mit Distant Horizons).
  */
 @Mod(value = CoremodClient.MOD_ID, dist = Dist.CLIENT)
 public final class CoremodClient {
@@ -28,6 +30,8 @@ public final class CoremodClient {
 
     public CoremodClient(IEventBus modBus) {
         ContentSync.start();
+        ModVersionCheck.start();
+        if (ModList.get().isLoaded("distanthorizons")) DhSync.init();
         modBus.addListener(CoremodClient::registerPayloads);
     }
 
@@ -215,6 +219,18 @@ public final class CoremodClient {
 
         @Override
         public Type<FadeToMenu> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → Server: Spieler möchte zurück ins Server-Hauptmenü (z. B. über ESC-Menü). */
+    public record ReturnToMenu() implements CustomPacketPayload {
+        public static final ReturnToMenu INSTANCE = new ReturnToMenu();
+        public static final Type<ReturnToMenu> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("coremod", "return_to_menu"));
+        public static final StreamCodec<ByteBuf, ReturnToMenu> CODEC = StreamCodec.unit(INSTANCE);
+
+        @Override
+        public Type<ReturnToMenu> type() {
             return TYPE;
         }
     }
@@ -495,6 +511,9 @@ public final class CoremodClient {
         registrar.playToClient(OpenMenu.TYPE, OpenMenu.CODEC,
                 (payload, context) -> MainMenuClient.open(payload.jobs(), payload.strecken(), payload.zugdaten(), payload.abstellungen(), payload.stellwerke()));
         registrar.playToServer(Play.TYPE, Play.CODEC, (payload, context) -> {
+            // kommt nur beim Server an
+        });
+        registrar.playToServer(ReturnToMenu.TYPE, ReturnToMenu.CODEC, (payload, context) -> {
             // kommt nur beim Server an
         });
 

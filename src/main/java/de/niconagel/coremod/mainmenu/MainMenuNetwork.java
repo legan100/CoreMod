@@ -232,6 +232,18 @@ public final class MainMenuNetwork {
         }
     }
 
+    /** Client → Server: Spieler möchte zurück ins Server-Hauptmenü (z. B. über ESC-Menü). */
+    public record ReturnToMenu() implements CustomPacketPayload {
+        public static final ReturnToMenu INSTANCE = new ReturnToMenu();
+        public static final Type<ReturnToMenu> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "return_to_menu"));
+        public static final StreamCodec<ByteBuf, ReturnToMenu> CODEC = StreamCodec.unit(INSTANCE);
+
+        @Override
+        public Type<ReturnToMenu> type() {
+            return TYPE;
+        }
+    }
+
     /**
      * Server → Client: Halte der laufenden Fahrt, die beim Fahrer leuchten; {@code done} = dort hat der Zug schon
      * gestanden. Keine Halte = keine Fahrt (mehr).
@@ -557,6 +569,8 @@ public final class MainMenuNetwork {
             if (job != null) MainMenu.play((ServerPlayer) context.player(), job, payload.route());
             else MainMenu.sendMenu((ServerPlayer) context.player());
         });
+        registrar.playToServer(ReturnToMenu.TYPE, ReturnToMenu.CODEC,
+                (payload, context) -> MainMenu.returnToMenu((ServerPlayer) context.player()));
 
         // Editoren
         registrar.playToClient(OpenEditor.TYPE, OpenEditor.CODEC, (payload, context) -> {

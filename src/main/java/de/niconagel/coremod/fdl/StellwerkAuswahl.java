@@ -137,6 +137,13 @@ public final class StellwerkAuswahl {
         return player.level().dimension().location().toString();
     }
 
+    /** Bricht eine laufende Stellwerk-Auswahl ab, z. B. bei Rückkehr ins Menü. */
+    public static void cancel(ServerPlayer player) {
+        if (ACTIVE.remove(player.getUUID()) != null) {
+            PacketDistributor.sendToPlayer(player, MainMenuNetwork.BereichState.INACTIVE);
+        }
+    }
+
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         ACTIVE.remove(event.getEntity().getUUID());

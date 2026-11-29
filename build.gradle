@@ -42,6 +42,7 @@ neoForge {
     }
 
     addModdingDependenciesTo(sourceSets.client)
+    addModdingDependenciesTo(sourceSets.test)
 
     mods {
         "${mod_id}" {
@@ -132,6 +133,10 @@ dependencies {
     // Im Dev-Server/-Client lädt sie mit, auf dem echten Server liegt MR im mods-Ordner.
     implementation files('libs/modernrailroading-1.0.0.jar')
 
+    // Distant Horizons (nur zum Kompilieren des LOD-Sync in der Client-Mod; im Spiel kommt DH aus dem Pack).
+    // Kopie der DH-Jar, bei DH-Updates neu nach libs/ kopieren und DhSync/dh_merge.py prüfen.
+    clientCompileOnly files('libs/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar')
+
 
     // ========================================================
     // Tests
@@ -141,7 +146,7 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // Im Spiel bringt Minecraft Gson mit, in Unit-Tests nicht (gleiche Version wie Minecraft 1.21.1)
-    testRuntimeOnly 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'org.slf4j:slf4j-api:2.0.9'
     testImplementation sourceSets.client.output
 }

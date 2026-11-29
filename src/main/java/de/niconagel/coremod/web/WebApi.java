@@ -36,9 +36,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HexFormat;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -54,8 +52,8 @@ public final class WebApi {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int PORT = 8767;
     private static final int MAX_BODY = 1 << 20;
-    /** Obergrenze je Anfrage, damit ein riesiger Bereich nicht den Server lahmlegt. */
-    private static final int MAX_CHUNKS = 65_536;
+    /** Obergrenze je Anfrage für Rechtecke innerhalb einer Zone. */
+    private static final int MAX_BOXES = 10_000;
 
     private static HttpServer http;
 
@@ -182,57 +180,118 @@ public final class WebApi {
     // ---------------------------------------------------------------- Bauzonen
 
     /**
-     * {"action": "add" | "remove", "players": ["uuid", …], "dimension": "minecraft:overworld", "chunks": [{"x": 0, "z": 0}, …],
-     * "from": {"x": 0, "z": 0}, "to": {"x": 5, "z": 5}}. Chunk-Koordinaten, nicht Block-Koordinaten.
-     * Einzelne Chunks und Bereich lassen sich kombinieren. "remove" ohne "players" löscht die Bauzone ganz, dann darf dort niemand mehr bauen.
+     * Verwaltet benannte Bauzonen aus Block-Rechtecken ("from" → "to" in X/Z-Block-Koordinaten).
+     * Aktionen: "create", "rename", "add_boxes", "cut_boxes", "add_players", "remove_players", "update", "delete".
      */
     private static String buildZone(JsonObject body) throws IOException {
-        boolean add = switch (required(body, "action")) {
-            case "add" -> true;
-            case "remove" -> false;
-            default -> throw new IllegalArgumentException("\"action\" muss \"add\" oder \"remove\" sein");
+        return switch (required(body, "action")) {
+            case "create" -> {
+                ResourceLocation dimension = ResourceLocation.tryParse(
+                        body.has("dimension") && !body.get("dimension").isJsonNull()
+                                ? body.get("dimension").getAsString()
+                                : "minecraft:overworld");
+                if (dimension == null) throw new IllegalArgumentException("Ungültige Dimension");
+
+                String name = body.has("name") && !body.get("name").isJsonNull() ? body.get("name").getAsString() : "";
+                List<UUID> players = parsePlayers(body, false);
+                List<BuildZones.Box> boxes = parseBoxes(body, true);
+
+                BuildZones.Zone created = BuildZones.create(name, dimension.toString(), players, boxes);
+                yield "Bauzone \"" + created.name() + "\" erstellt (" + created.boxes().size() + " Rechteck(e))";
+            }
+            case "rename" -> {
+                BuildZones.Zone renamed = BuildZones.rename(required(body, "id"), required(body, "name"));
+                yield "Bauzone umbenannt in \"" + renamed.name() + "\"";
+            }
+            case "add_boxes" -> {
+                BuildZones.Zone updated = BuildZones.addBoxes(required(body, "id"), parseBoxes(body, true));
+                yield "Bauzone \"" + updated.name() + "\" erweitert (" + updated.boxes().size() + " Rechteck(e))";
+            }
+            case "cut_boxes" -> {
+                BuildZones.Zone updated = BuildZones.cutBoxes(required(body, "id"), parseBoxes(body, true));
+                yield updated == null
+                        ? "Bauzone vollständig abgetrennt und gelöscht"
+                        : "Bereich aus \"" + updated.name() + "\" abgetrennt (" + updated.boxes().size() + " Rechteck(e))";
+            }
+            case "add_players" -> {
+                BuildZones.Zone updated = BuildZones.addPlayers(required(body, "id"), parsePlayers(body, true));
+                yield "Spieler zu \"" + updated.name() + "\" hinzugefügt";
+            }
+            case "remove_players" -> {
+                BuildZones.Zone updated = BuildZones.removePlayers(required(body, "id"), parsePlayers(body, true));
+                yield "Spieler aus \"" + updated.name() + "\" entfernt";
+            }
+            case "update" -> {
+                String id = required(body, "id");
+                String name = body.has("name") && !body.get("name").isJsonNull() ? body.get("name").getAsString() : null;
+                List<UUID> players = body.has("players") && !body.get("players").isJsonNull() ? parsePlayers(body, false) : null;
+                List<BuildZones.Box> boxes = (body.has("boxes") || body.has("from") || body.has("to"))
+                        ? parseBoxes(body, true) : null;
+                BuildZones.Zone updated = BuildZones.update(id, name, players, boxes);
+                yield "Bauzone \"" + updated.name() + "\" aktualisiert";
+            }
+            case "delete" -> {
+                BuildZones.delete(required(body, "id"));
+                yield "Bauzone gelöscht";
+            }
+            default -> throw new IllegalArgumentException(
+                    "\"action\" muss create, rename, add_boxes, cut_boxes, add_players, remove_players, update oder delete sein");
         };
+    }
 
-        ResourceLocation dimension = ResourceLocation.tryParse(body.has("dimension") ? body.get("dimension").getAsString() : "minecraft:overworld");
-        if (dimension == null) throw new IllegalArgumentException("Ungültige Dimension");
-
+    private static List<UUID> parsePlayers(JsonObject body, boolean requiredNonEmpty) {
         List<UUID> players = new ArrayList<>();
-        if (body.has("players")) {
-            for (JsonElement player : body.getAsJsonArray("players")) players.add(UUID.fromString(player.getAsString()));
+        if (body.has("players") && !body.get("players").isJsonNull()) {
+            for (JsonElement player : body.getAsJsonArray("players")) {
+                players.add(UUID.fromString(player.getAsString()));
+            }
         }
-        if (add && players.isEmpty()) throw new IllegalArgumentException("Keine Spieler angegeben");
+        if (requiredNonEmpty && players.isEmpty()) {
+            throw new IllegalArgumentException("Keine Spieler angegeben");
+        }
+        return players;
+    }
 
-        Set<BuildZones.Chunk> chunks = new LinkedHashSet<>();
-        if (body.has("chunks")) {
-            for (JsonElement element : body.getAsJsonArray("chunks")) {
-                JsonObject chunk = element.getAsJsonObject();
-                chunks.add(new BuildZones.Chunk(dimension.toString(), chunk.get("x").getAsInt(), chunk.get("z").getAsInt()));
+    private static List<BuildZones.Box> parseBoxes(JsonObject body, boolean requiredNonEmpty) {
+        List<BuildZones.Box> boxes = new ArrayList<>();
+        if (body.has("boxes") && !body.get("boxes").isJsonNull()) {
+            for (JsonElement element : body.getAsJsonArray("boxes")) {
+                boxes.add(parseBox(element.getAsJsonObject()));
             }
         }
         if (body.has("from") || body.has("to")) {
-            JsonObject from = body.getAsJsonObject("from");
-            JsonObject to = body.getAsJsonObject("to");
-            if (from == null || to == null) throw new IllegalArgumentException("Bereich braucht \"from\" und \"to\"");
-
-            int minX = Math.min(from.get("x").getAsInt(), to.get("x").getAsInt());
-            int maxX = Math.max(from.get("x").getAsInt(), to.get("x").getAsInt());
-            int minZ = Math.min(from.get("z").getAsInt(), to.get("z").getAsInt());
-            int maxZ = Math.max(from.get("z").getAsInt(), to.get("z").getAsInt());
-            if ((long) (maxX - minX + 1) * (maxZ - minZ + 1) > MAX_CHUNKS) throw new IllegalArgumentException("Mehr als " + MAX_CHUNKS + " Chunks");
-
-            for (int x = minX; x <= maxX; x++) {
-                for (int z = minZ; z <= maxZ; z++) chunks.add(new BuildZones.Chunk(dimension.toString(), x, z));
-            }
+            boxes.add(parseFromTo(body));
         }
-        if (chunks.isEmpty()) throw new IllegalArgumentException("Keine Chunks angegeben (\"chunks\" oder \"from\"/\"to\")");
-        if (chunks.size() > MAX_CHUNKS) throw new IllegalArgumentException("Mehr als " + MAX_CHUNKS + " Chunks");
-
-        if (add) {
-            BuildZones.add(chunks, players);
-            return chunks.size() + " Chunks freigegeben";
+        if (requiredNonEmpty && boxes.isEmpty()) {
+            throw new IllegalArgumentException("Keine Bereiche angegeben (\"boxes\" oder \"from\"/\"to\")");
         }
-        BuildZones.remove(chunks, players);
-        return chunks.size() + " Chunks entfernt";
+        if (boxes.size() > MAX_BOXES) {
+            throw new IllegalArgumentException("Mehr als " + MAX_BOXES + " Rechtecke");
+        }
+        return boxes;
+    }
+
+    private static BuildZones.Box parseBox(JsonObject obj) {
+        if (obj.has("from") || obj.has("to")) {
+            return parseFromTo(obj);
+        }
+        if (obj.has("minX") && obj.has("minZ") && obj.has("maxX") && obj.has("maxZ")) {
+            return BuildZones.Box.of(
+                    obj.get("minX").getAsInt(), obj.get("minZ").getAsInt(),
+                    obj.get("maxX").getAsInt(), obj.get("maxZ").getAsInt());
+        }
+        throw new IllegalArgumentException("Rechteck braucht \"from\"/\"to\" oder \"minX\"/\"minZ\"/\"maxX\"/\"maxZ\"");
+    }
+
+    private static BuildZones.Box parseFromTo(JsonObject obj) {
+        JsonObject from = obj.getAsJsonObject("from");
+        JsonObject to = obj.getAsJsonObject("to");
+        if (from == null || to == null) {
+            throw new IllegalArgumentException("Bereich braucht \"from\" und \"to\"");
+        }
+        return BuildZones.Box.of(
+                from.get("x").getAsInt(), from.get("z").getAsInt(),
+                to.get("x").getAsInt(), to.get("z").getAsInt());
     }
 
     // ---------------------------------------------------------------- Ban & Whitelist

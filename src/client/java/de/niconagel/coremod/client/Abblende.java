@@ -63,7 +63,7 @@ public final class Abblende {
             Minecraft minecraft = Minecraft.getInstance();
             return minecraft.screen instanceof MainMenuScreen || minecraft.screen instanceof DisconnectedScreen
                     // Server ohne Menü
-                    || minecraft.level != null && minecraft.screen == null;
+                    || minecraft.level != null && minecraft.screen == null && !MainMenuClient.awaitingMenu();
         });
         maxBlack = MAX_BLACK_SERVER;
         title = true;
@@ -80,6 +80,12 @@ public final class Abblende {
     }
 
     private static void start(long duration, Runnable action, BooleanSupplier until) {
+        if (!GameplaySettings.fadeTransitions()) {
+            start = -1;
+            whenBlack = null;
+            if (action != null) Minecraft.getInstance().tell(action);
+            return;
+        }
         start = Util.getMillis();
         fadeIn = duration;
         fadeOutAt = -1;
@@ -127,18 +133,18 @@ public final class Abblende {
     /** Ohne Screen über der HUD … */
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
-        if (Minecraft.getInstance().screen == null) draw(event.getGuiGraphics());
+        if (active() && Minecraft.getInstance().screen == null) draw(event.getGuiGraphics());
     }
 
     /** … mit Screen (das Hauptmenü) über dem Screen, sonst sähe man das Menü durch. */
     @SubscribeEvent
     public static void onRenderScreen(ScreenEvent.Render.Post event) {
-        draw(event.getGuiGraphics());
+        if (active()) draw(event.getGuiGraphics());
     }
 
     private static void draw(GuiGraphics graphics) {
         float alpha = alpha();
-        if (alpha <= 0) return;
+        if (alpha <= 0f) return;
         // Jede HUD-Ebene liegt 200 weiter vorn, Hotbar und Mod-Overlays sonst vor dem Schwarz. Wie Vanilla vor Screens.
         graphics.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);

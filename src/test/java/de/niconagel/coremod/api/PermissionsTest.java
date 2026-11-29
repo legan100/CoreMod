@@ -1,7 +1,11 @@
 package de.niconagel.coremod.api;
 
+import de.niconagel.coremod.permission.PermissionManager;
+import net.minecraft.world.level.GameType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,5 +35,32 @@ class PermissionsTest {
         assertEquals("Dev", Group.DEVELOPER.getPrefix());
         assertNull(Group.byName("Spieler"));
         assertNull(Group.byName(null));
+    }
+
+    @Test
+    void defaultGameModesForJobs(@TempDir Path tempDir) {
+        PermissionManager.load(tempDir.resolve("roles.json"), tempDir.resolve("jobs.json"));
+
+        assertEquals(GameType.ADVENTURE, PermissionManager.defaultGameMode(Job.ZUSCHAUER));
+        assertEquals(GameType.SURVIVAL, PermissionManager.defaultGameMode(Job.TF));
+        assertEquals(GameType.SURVIVAL, PermissionManager.defaultGameMode(Job.FDL));
+        assertEquals(GameType.CREATIVE, PermissionManager.defaultGameMode(Job.BUILDER));
+        assertEquals(GameType.CREATIVE, PermissionManager.defaultGameMode(Job.TEAM));
+    }
+
+    @Test
+    void guestCanChatAndRideTrainsWithoutDriving(@TempDir Path tempDir) {
+        PermissionManager.load(tempDir.resolve("roles.json"), tempDir.resolve("jobs.json"));
+
+        Set<String> guestPerms = PermissionManager.getPermissions(Job.ZUSCHAUER);
+        assertTrue(Permissions.matches(guestPerms, Permissions.CHAT));
+        assertTrue(Permissions.matches(guestPerms, Permissions.MOUNT));
+        assertFalse(Permissions.matches(guestPerms, Permissions.MR_DRIVE));
+        assertFalse(Permissions.matches(guestPerms, Permissions.INTERACT_ENTITY));
+
+        assertTrue(Permissions.matches(PermissionManager.getPermissions(Job.TF), Permissions.MR_DRIVE));
+        assertTrue(Permissions.matches(PermissionManager.getPermissions(Job.FDL), Permissions.MR_DRIVE));
+        assertTrue(Permissions.matches(PermissionManager.getPermissions(Job.BUILDER), Permissions.MR_DRIVE));
+        assertTrue(Permissions.matches(PermissionManager.getPermissions(Job.TEAM), Permissions.MR_DRIVE));
     }
 }
