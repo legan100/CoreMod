@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "de.niconagel.coremod.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientHandshakePacketListenerImplMixin",
+    "ClientLevelMixin",
+    "ClientPacketListenerMixin",
+    "SoundEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

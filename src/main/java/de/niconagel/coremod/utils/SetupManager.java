@@ -1,8 +1,16 @@
 package de.niconagel.coremod.utils;
 
+import de.niconagel.coremod.fdl.Stellwerke;
+import de.niconagel.coremod.permission.BuildZones;
+import de.niconagel.coremod.permission.PermissionManager;
+import de.niconagel.coremod.tf.Abstellungen;
+import de.niconagel.coremod.tf.Garnituren;
+import de.niconagel.coremod.tf.Strecken;
 import de.niconagel.coremod.utils.filemanager.DirectoryHandler;
 import de.niconagel.coremod.utils.filemanager.FileManager;
 import lombok.Getter;
+
+import java.nio.file.Path;
 
 public class SetupManager {
 
@@ -40,6 +48,13 @@ public class SetupManager {
             serverFileManager.writeInNextFreeLine("tablistheader: null");
             serverFileManager.writeInNextFreeLine("tablistfooter: null");
         }
+
+        PermissionManager.load(Path.of("CoreMod/roles.json"), Path.of("CoreMod/jobs.json"));
+        BuildZones.load();
+        Strecken.load();
+        Garnituren.load();
+        Abstellungen.load();
+        Stellwerke.load();
     }
 
     public FileManager getRestFileManager() {
