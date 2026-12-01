@@ -1,0 +1,35 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "coremod"
+version = "1.0.9"
+displayName = "CoreMod"
+authors = "NicoNagel"
+description = '''CoreMod for NeoForge 1.21.1'''
+
+[[mixins]]
+config = "coremod.mixins.json"
+
+[[dependencies."coremod"]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies."coremod"]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+# Züge und Fahrzeugkatalog für Triebfahrzeugführer
+[[dependencies."coremod"]]
+modId = "modernrailroading"
+type = "required"
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
