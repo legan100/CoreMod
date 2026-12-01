@@ -133,6 +133,9 @@ dependencies {
     // Im Dev-Server/-Client lädt sie mit, auf dem echten Server liegt MR im mods-Ordner.
     implementation files('libs/modernrailroading-1.0.0.jar')
 
+    // WorldEdit (Bauzonen- und Rechte-Integration). Auf dem echten Server optional im mods-Ordner.
+    compileOnly files('libs/worldedit-mod-7.3.8.jar')
+
     // Distant Horizons (nur zum Kompilieren des LOD-Sync in der Client-Mod; im Spiel kommt DH aus dem Pack).
     // Kopie der DH-Jar, bei DH-Updates neu nach libs/ kopieren und DhSync/dh_merge.py prüfen.
     clientCompileOnly files('libs/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar')
@@ -149,6 +152,7 @@ dependencies {
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'org.slf4j:slf4j-api:2.0.9'
     testImplementation sourceSets.client.output
+    testImplementation files('libs/worldedit-mod-7.3.8.jar')
 }
 
 test {

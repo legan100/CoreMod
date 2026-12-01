@@ -2,6 +2,8 @@ package de.niconagel.coremod.permission;
 
 import com.blockwelt.modernrailroading.platform.neoforge_1_21_1.common.entity.RailVehicleEntity;
 import com.mojang.brigadier.context.CommandContextBuilder;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import de.niconagel.coremod.Coremod;
 import de.niconagel.coremod.api.Permissions;
 import de.niconagel.coremod.mainmenu.MainMenu;
@@ -37,7 +39,9 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.common.util.TriState;
@@ -70,6 +74,7 @@ public final class PermissionListener {
 
     private static final Map<UUID, Vec3> FROZEN = new HashMap<>();
     private static final ResourceLocation FLY_MODIFIER = ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "fly_permission");
+    private static final boolean WORLDEDIT_LOADED = ModList.get().isLoaded("worldedit");
 
     private PermissionListener() {
     }
@@ -126,8 +131,8 @@ public final class PermissionListener {
         if (denied(event.getEntity(), Permissions.BLOCK_PLACE, event.getPos())) event.setCanceled(true);
     }
 
-    /** Linksklick: Abbau-Beginn, Notenblöcke, Drachenei, … */
-    @SubscribeEvent
+    /** Linksklick: Abbau-Beginn, Notenblöcke, Drachenei, … Vor WorldEdit, damit die Axt außerhalb der Bauzone greift. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         boolean start = event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START;
         if (start ? denied(event.getEntity(), Permissions.BLOCK_BREAK, event.getPos()) : deniedSilently(event.getEntity(), Permissions.BLOCK_BREAK, event.getPos())) {
@@ -288,7 +293,7 @@ public final class PermissionListener {
      * Jeder Befehl braucht "command.&lt;name&gt;", auch Vanilla und andere Mods.
      * Verschachtelte Befehle zählen einzeln, sonst wäre "/execute run gamemode …" ein Schlupfloch.
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onCommand(CommandEvent event) {
         // Die ursprüngliche Quelle, "execute as …" ändert sie erst beim Ausführen
         CommandContextBuilder<CommandSourceStack> context = event.getParseResults().getContext();
@@ -297,8 +302,20 @@ public final class PermissionListener {
         for (CommandContextBuilder<CommandSourceStack> part = context; part != null; part = part.getChild()) {
             if (part.getNodes().isEmpty()) continue;
 
-            String name = part.getNodes().get(0).getNode().getName();
+            CommandNode<CommandSourceStack> node = part.getNodes().get(0).getNode();
+            if (!(node instanceof LiteralCommandNode<?>)) continue;
+            String name = node.getName();
             if ("menu".equals(name) && part == context) continue;
+            if (WORLDEDIT_LOADED && WorldEditIntegration.isWorldEditCommand(node)) {
+                if (player != null && !player.isFakePlayer()
+                        && !PermissionManager.has(player.getUUID(), Permissions.command(name))
+                        && !node.getRequirement().test(context.getSource())) {
+                    event.setCanceled(true);
+                    player.sendSystemMessage(Component.literal("Dazu hast du keine Rechte: /" + name).withStyle(ChatFormatting.RED));
+                    return;
+                }
+                continue;
+            }
             if (deniedSilently(player, Permissions.command(name))) {
                 event.setCanceled(true);
                 player.sendSystemMessage(Component.literal("Dazu hast du keine Rechte: /" + name).withStyle(ChatFormatting.RED));

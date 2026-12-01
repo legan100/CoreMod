@@ -2,6 +2,7 @@ package de.niconagel.coremod.client;
 
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -32,6 +33,7 @@ public final class CoremodClient {
         ContentSync.start();
         ModVersionCheck.start();
         if (ModList.get().isLoaded("distanthorizons")) DhSync.init();
+        ClientWindowLight.init(modBus);
         modBus.addListener(CoremodClient::registerPayloads);
     }
 
@@ -475,6 +477,50 @@ public final class CoremodClient {
         }
     }
 
+    // ---------------------------------------------------------------- Fensterlicht-Konfiguration
+
+    public record WindowLightSettings(int minLight, int maxLight, int nightOffChance,
+                                      int eveningOnChance, int toggleChance, int delaySeconds) {
+        static final StreamCodec<ByteBuf, WindowLightSettings> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, WindowLightSettings::minLight,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::maxLight,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::nightOffChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::eveningOnChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::toggleChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::delaySeconds,
+                WindowLightSettings::new);
+    }
+
+    /** Server → Client: Konfigurationsmenü für ein platziertes Fensterlicht öffnen. */
+    public record OpenWindowLightConfig(BlockPos pos, WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<OpenWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("coremod", "open_window_light_config"));
+        public static final StreamCodec<ByteBuf, OpenWindowLightConfig> CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, OpenWindowLightConfig::pos,
+                WindowLightSettings.CODEC, OpenWindowLightConfig::settings,
+                OpenWindowLightConfig::new);
+
+        @Override
+        public Type<OpenWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → Server: geänderte Fensterlicht-Konfiguration speichern. */
+    public record SaveWindowLightConfig(BlockPos pos, WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<SaveWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("coremod", "save_window_light_config"));
+        public static final StreamCodec<ByteBuf, SaveWindowLightConfig> CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, SaveWindowLightConfig::pos,
+                WindowLightSettings.CODEC, SaveWindowLightConfig::settings,
+                SaveWindowLightConfig::new);
+
+        @Override
+        public Type<SaveWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
     // ---------------------------------------------------------------- Empfangen
 
     /** Abbrechen bleibt in der Welt bei den Haltepunkten, der Server wartet weiter. */
@@ -489,7 +535,7 @@ public final class CoremodClient {
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         // optional: Server ohne CoreMod lassen sich trotzdem betreten
-        PayloadRegistrar registrar = event.registrar("12").optional();
+        PayloadRegistrar registrar = event.registrar("13").optional();
 
         // Stellwerke
         registrar.playToServer(SaveStellwerke.TYPE, SaveStellwerke.CODEC, (payload, context) -> {
@@ -549,5 +595,12 @@ public final class CoremodClient {
         });
         registrar.playToClient(AuswahlState.TYPE, AuswahlState.CODEC, (payload, context) -> Weltauswahl.update(payload));
         registrar.playToClient(ChooseAbstellung.TYPE, ChooseAbstellung.CODEC, (payload, context) -> chooseAbstellung(payload.choices()));
+
+        // Fensterlicht-Konfiguration
+        registrar.playToClient(OpenWindowLightConfig.TYPE, OpenWindowLightConfig.CODEC,
+                (payload, context) -> Minecraft.getInstance().setScreen(new WindowLightConfigScreen(payload)));
+        registrar.playToServer(SaveWindowLightConfig.TYPE, SaveWindowLightConfig.CODEC, (payload, context) -> {
+            // kommt nur beim Server an
+        });
     }
 }

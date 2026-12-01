@@ -9,6 +9,7 @@ import net.minecraft.server.players.ServerOpList;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -36,6 +37,7 @@ import java.util.function.Predicate;
 public final class CommandPermissions {
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static final boolean WORLDEDIT_LOADED = ModList.get().isLoaded("worldedit");
 
     private CommandPermissions() {
     }
@@ -43,6 +45,9 @@ public final class CommandPermissions {
     /** Ohne OPs greifen auch Spawn-Schutz, Whitelist- und Voller-Server-Bypass für niemanden mehr. */
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
+        if (WORLDEDIT_LOADED) {
+            WorldEditIntegration.init();
+        }
         ServerOpList ops = event.getServer().getPlayerList().getOps();
         if (ops.isEmpty()) return;
 
@@ -78,10 +83,15 @@ public final class CommandPermissions {
             return;
         }
         Predicate<CommandSourceStack> original = node.getRequirement();
+        boolean isWorldEdit = top && WORLDEDIT_LOADED && WorldEditIntegration.isWorldEditCommand(node);
         String permission = Permissions.command(path);
         field.set(node, (Predicate<CommandSourceStack>) source -> {
             ServerPlayer player = source.getPlayer();
             if (player == null || player.isFakePlayer()) return original.test(source);
+            if (isWorldEdit) {
+                return PermissionManager.has(player.getUUID(), permission)
+                        || WorldEditIntegration.canRunCommand(player, original, source);
+            }
             if (top) return PermissionManager.has(player.getUUID(), permission);
             // Spieler haben OP-Level 0: was die alte Regel erlaubt, darf jeder mit dem Befehl
             return original.test(source) || PermissionManager.has(player.getUUID(), permission);

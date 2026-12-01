@@ -71,6 +71,9 @@ public final class Permissions {
     /** Züge steuern (Fahrschalter, Bremse, Richtungswender, Pfeife, Licht, Abkuppeln). */
     public static final String MR_DRIVE = "modernrailroading.drive";
 
+    // WorldEdit (über WorldEditIntegration; ohne BUILD_ANYWHERE nur innerhalb eigener Bauzonen)
+    public static final String WORLDEDIT_PREFIX = "worldedit.";
+
     // CoreMod-Befehle (alle Befehle folgen dem Schema "command.<name>", siehe command())
     public static final String COMMAND_UHRZEIT = command("uhrzeit");
     public static final String COMMAND_COLOR = command("color");

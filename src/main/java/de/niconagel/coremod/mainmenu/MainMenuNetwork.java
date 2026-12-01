@@ -3,6 +3,8 @@ package de.niconagel.coremod.mainmenu;
 import de.niconagel.coremod.Coremod;
 import de.niconagel.coremod.api.Job;
 import de.niconagel.coremod.api.Permissions;
+import de.niconagel.coremod.block.WindowLightBlockEntity;
+import de.niconagel.coremod.block.WindowLightSimulation;
 import de.niconagel.coremod.fdl.StellwerkAuswahl;
 import de.niconagel.coremod.fdl.Stellwerke;
 import de.niconagel.coremod.permission.PermissionManager;
@@ -14,6 +16,7 @@ import de.niconagel.coremod.tf.Strecken;
 import de.niconagel.coremod.tf.Weltauswahl;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -508,6 +511,55 @@ public final class MainMenuNetwork {
         }
     }
 
+    // ---------------------------------------------------------------- Fensterlicht-Konfiguration
+
+    public record WindowLightSettings(int minLight, int maxLight, int nightOffChance,
+                                      int eveningOnChance, int toggleChance, int delaySeconds) {
+        static final StreamCodec<ByteBuf, WindowLightSettings> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, WindowLightSettings::minLight,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::maxLight,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::nightOffChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::eveningOnChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::toggleChance,
+                ByteBufCodecs.VAR_INT, WindowLightSettings::delaySeconds,
+                WindowLightSettings::new);
+    }
+
+    /** Server → Client: Konfigurationsmenü für ein platziertes Fensterlicht öffnen. */
+    public record OpenWindowLightConfig(BlockPos pos, WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<OpenWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "open_window_light_config"));
+        public static final StreamCodec<ByteBuf, OpenWindowLightConfig> CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, OpenWindowLightConfig::pos,
+                WindowLightSettings.CODEC, OpenWindowLightConfig::settings,
+                OpenWindowLightConfig::new);
+
+        public OpenWindowLightConfig(BlockPos pos, int minLight, int maxLight, int nightOffChance,
+                                     int eveningOnChance, int toggleChance, int delaySeconds) {
+            this(pos, new WindowLightSettings(minLight, maxLight, nightOffChance, eveningOnChance, toggleChance, delaySeconds));
+        }
+
+        @Override
+        public Type<OpenWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
+    /** Client → Server: geänderte Fensterlicht-Konfiguration speichern. */
+    public record SaveWindowLightConfig(BlockPos pos, WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<SaveWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "save_window_light_config"));
+        public static final StreamCodec<ByteBuf, SaveWindowLightConfig> CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, SaveWindowLightConfig::pos,
+                WindowLightSettings.CODEC, SaveWindowLightConfig::settings,
+                SaveWindowLightConfig::new);
+
+        @Override
+        public Type<SaveWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
     // ---------------------------------------------------------------- Empfangen
 
     private interface IoAction {
@@ -535,7 +587,7 @@ public final class MainMenuNetwork {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("12");
+        PayloadRegistrar registrar = event.registrar("13");
 
         // Stellwerke
         registrar.playToServer(SaveStellwerke.TYPE, SaveStellwerke.CODEC,
@@ -605,6 +657,25 @@ public final class MainMenuNetwork {
         });
         registrar.playToClient(ChooseAbstellung.TYPE, ChooseAbstellung.CODEC, (payload, context) -> {
             // kommt nur beim Client an
+        });
+
+        // Fensterlicht-Konfiguration
+        registrar.playToClient(OpenWindowLightConfig.TYPE, OpenWindowLightConfig.CODEC, (payload, context) -> {
+            // kommt nur beim Client an
+        });
+        registrar.playToServer(SaveWindowLightConfig.TYPE, SaveWindowLightConfig.CODEC, (payload, context) -> {
+            ServerPlayer player = (ServerPlayer) context.player();
+            if (MainMenu.isInMenu(player)) return;
+            if (!player.getAbilities().instabuild && !player.canUseGameMasterBlocks()) return;
+            BlockPos pos = payload.pos();
+            if (!player.level().isLoaded(pos) || pos.distSqr(player.blockPosition()) > 64 * 64) return;
+            if (PermissionManager.isDenied(player, Permissions.BLOCK_PLACE, pos)) return;
+            if (player.level().getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
+                WindowLightSettings s = payload.settings();
+                be.setConfig(new WindowLightSimulation.Config(
+                        s.minLight(), s.maxLight(), s.nightOffChance(),
+                        s.eveningOnChance(), s.toggleChance(), s.delaySeconds()), true);
+            }
         });
     }
 }

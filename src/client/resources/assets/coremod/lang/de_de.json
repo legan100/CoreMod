@@ -1,0 +1,16 @@
+{
+  "block.coremod.window_light": "Fensterlicht",
+  "block.coremod.window_light.desc1": "Solider Fenster-Lichtblock mit automatischem Tag/Nacht-Zyklus",
+  "block.coremod.window_light.desc2": "Rechtsklick öffnet das Konfigurationsmenü",
+  "coremod.window_light.config.title": "Fensterlicht-Konfiguration",
+  "coremod.window_light.config.min_light": "Min. Lichtstärke",
+  "coremod.window_light.config.max_light": "Max. Lichtstärke",
+  "coremod.window_light.config.night_off": "Nachts-Aus-Wahrscheinlichkeit",
+  "coremod.window_light.config.evening_on": "Abends-An-Wahrscheinlichkeit",
+  "coremod.window_light.config.toggle_chance": "Zufalls-Schaltchance",
+  "coremod.window_light.config.delay": "Schalt-Verzögerung",
+  "coremod.window_light.config.save": "Speichern",
+  "coremod.window_light.config.reset": "Standard",
+  "coremod.window_light.config.cancel": "Abbrechen",
+  "coremod.window_light.config.hint": "Mittelklick (Block auswählen) kopiert diese Einstellungen."
+}

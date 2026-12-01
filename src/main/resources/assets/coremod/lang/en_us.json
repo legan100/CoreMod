@@ -1,5 +1,5 @@
 {
-  "itemGroup.coremod": "Example Mod Tab",
-  "block.coremod.example_block": "Example Block",
-  "item.coremod.example_item": "Example Item"
+  "block.coremod.window_light": "Window Light",
+  "block.coremod.window_light.desc1": "Solid house window light that automatically turns on/off",
+  "block.coremod.window_light.desc2": "Right-click to open configuration menu"
 }

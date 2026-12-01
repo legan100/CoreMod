@@ -1,0 +1,10 @@
+[01Dez.2026 15:06:54.548] [Test worker/INFO] [de.niconagel.coremod.client.ContentSync/]: [CoreMod] Vorgemerktes altes Contentpack gelöscht: contentpacks/ModernSignals-1.0.0.zip
+[01Dez.2026 15:06:54.602] [Test worker/INFO] [de.niconagel.coremod.client.ContentSync/]: [CoreMod] Altes Contentpack gelöscht: contentpacks\ModernSignals-1.0.0.zip
+[01Dez.2026 15:06:54.705] [Test worker/WARN] [de.niconagel.coremod.client.MojangAuth/]: [CoreMod] Mojang-Sitzungsserver nicht erreichbar (Versuch 1/4), versuche erneut
+[01Dez.2026 15:06:54.706] [Test worker/WARN] [de.niconagel.coremod.client.MojangAuth/]: [CoreMod] Mojang-Sitzungsserver nicht erreichbar (Versuch 2/4), versuche erneut
+[01Dez.2026 15:06:54.706] [Test worker/WARN] [de.niconagel.coremod.client.MojangAuth/]: [CoreMod] Mojang-Sitzungsserver nicht erreichbar (Versuch 3/4), versuche erneut
+[01Dez.2026 15:06:54.709] [Test worker/WARN] [de.niconagel.coremod.client.MojangAuth/]: [CoreMod] Mojang-Sitzungsserver nicht erreichbar (Versuch 1/4), versuche erneut
+[01Dez.2026 15:06:54.711] [Test worker/WARN] [de.niconagel.coremod.client.MojangAuth/]: [CoreMod] Mojang-Sitzungsserver nicht erreichbar (Versuch 2/4), versuche erneut
+[01Dez.2026 15:06:54.968] [Test worker/WARN] [de.niconagel.coremod.tf.TrainOsRoutes/]: [CoreMod] Gleis 'Kaputt' (2-0) in Abstellung 'Nord' konnte keinem gültigen MR-Segment zugeordnet werden.
+[01Dez.2026 15:06:54.969] [Test worker/WARN] [de.niconagel.coremod.tf.TrainOsRoutes/]: [CoreMod] Halt 'Unbekannt' der Route 901 (RB 22) hat kein gültiges MR-Segment.
+[01Dez.2026 15:06:54.971] [Test worker/WARN] [de.niconagel.coremod.tf.TrainOsRoutes/]: [CoreMod] Doppelte trainOS-Routennummer übersprungen: 901

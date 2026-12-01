@@ -1,9 +1,11 @@
 package de.niconagel.coremod;
 
 import com.mojang.logging.LogUtils;
+import de.niconagel.coremod.block.CoremodBlocks;
 import de.niconagel.coremod.commands.*;
 import de.niconagel.coremod.listener.JoinListener;
 import de.niconagel.coremod.utils.SetupManager;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -18,7 +20,9 @@ public class Coremod {
     SetupManager setupManager;
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    public Coremod() {
+    public Coremod(IEventBus modBus) {
+        CoremodBlocks.register(modBus);
+
         // Gehört nur auf den Server, das Hauptmenü ist die eigene Client-Mod (src/client). Landet die Jar doch
         // im Client, bleibt sie inaktiv, sonst wäre z.B. jeder im Einzelspieler ein eingeschränkter Gast.
         if (FMLEnvironment.dist.isDedicatedServer()) {
