@@ -7,6 +7,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -33,5 +34,10 @@ public abstract class ClientLevelMixin {
         } else if (level.getDayTime() != resolved) {
             original.call(level, resolved);
         }
+    }
+
+    @ModifyVariable(method = "setDayTime(J)V", at = @At("HEAD"), argsOnly = true)
+    private long coremod$overrideSetDayTime(long dayTime) {
+        return EigeneZeit.onSetDayTime(dayTime);
     }
 }

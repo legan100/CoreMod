@@ -97,6 +97,18 @@ public final class PermissionManager {
         return job != null && Permissions.matches(getPermissions(job), permission);
     }
 
+    /** True, wenn der aktuelle Job "*" oder mindestens ein Recht mit diesem Präfix hat (z.B. "worldedit."). */
+    public static boolean hasAnyWithPrefix(UUID uuid, String prefix) {
+        Job job = MainMenu.getJob(uuid);
+        if (job == null) return false;
+        Set<String> granted = getPermissions(job);
+        if (granted.contains(ALL)) return true;
+        for (String entry : granted) {
+            if (entry.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
     /**
      * Darf der Spieler den Job im Menü wählen? Ja, wenn eine seiner Rollen von der Website ihn in der roles.json hat.
      * Ohne bekannte Rolle (oder bis die API antwortet) gilt er als Gast.
@@ -199,7 +211,24 @@ public final class PermissionManager {
 
         List<String> builder = new ArrayList<>(player);
         builder.addAll(List.of(BLOCK_BREAK, BLOCK_PLACE, ENTITY_PLACE, FLY, GAMEMODE_CREATIVE, COMMAND_FLYSPEED,
-                command("gamemode"), command("tp"), command("teleport"), command("mr"), MR_TRACK_EDIT, MR_SWITCH));
+                command("gamemode"), command("tp"), command("teleport"), command("mr"), MR_TRACK_EDIT, MR_SWITCH,
+                "worldedit.wand", "worldedit.wand.toggle", "worldedit.setwand",
+                "worldedit.selection.*", "worldedit.region.*", "worldedit.clipboard.*", "worldedit.history.*",
+                "worldedit.generation.*", "worldedit.tool.*", "worldedit.superpickaxe", "worldedit.superpickaxe.*",
+                "worldedit.analysis.*", "worldedit.biome.*", "worldedit.navigation.*",
+                "worldedit.brush.biome", "worldedit.brush.clipboard", "worldedit.brush.cylinder",
+                "worldedit.brush.deform", "worldedit.brush.ex", "worldedit.brush.feature",
+                "worldedit.brush.forest", "worldedit.brush.gravity", "worldedit.brush.heightmap",
+                "worldedit.brush.item", "worldedit.brush.lower", "worldedit.brush.morph",
+                "worldedit.brush.raise", "worldedit.brush.set", "worldedit.brush.smooth",
+                "worldedit.brush.snow", "worldedit.brush.snowsmooth", "worldedit.brush.sphere",
+                "worldedit.brush.splatter", "worldedit.brush.options.*",
+                "worldedit.fill", "worldedit.fill.recursive", "worldedit.drain", "worldedit.fixwater",
+                "worldedit.fixlava", "worldedit.snow", "worldedit.thaw", "worldedit.extinguish", "worldedit.green",
+                "worldedit.remove", "worldedit.removeabove", "worldedit.removebelow",
+                "worldedit.removenear", "worldedit.replacenear",
+                "worldedit.drawsel", "worldedit.global-mask", "worldedit.placement",
+                "worldedit.searchitem", "worldedit.calc", "worldedit.help", "worldedit.limit", "worldedit.timeout"));
 
         Map<String, List<String>> defaults = new LinkedHashMap<>();
         defaults.put(Job.ZUSCHAUER.getDisplayName(), spectator);

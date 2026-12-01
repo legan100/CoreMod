@@ -143,7 +143,11 @@ public final class MainMenu {
 
     /** Spieler im Menü dürfen nichts tun und nehmen keinen Schaden. */
     public static boolean isInMenu(Entity entity) {
-        return IN_MENU.contains(entity.getUUID());
+        return isInMenu(entity.getUUID());
+    }
+
+    public static boolean isInMenu(UUID player) {
+        return IN_MENU.contains(player);
     }
 
     /** @return die gestartete Route eines Triebfahrzeugführers, sonst null */

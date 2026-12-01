@@ -39,4 +39,16 @@ class EigeneZeitTest {
         // When Server Time (-1) is active, vanilla tickTime() runs untouched
         assertEquals(Long.MIN_VALUE, EigeneZeit.resolveClientTickTime(24000L + 15001L, 1L, -1L));
     }
+
+    @Test
+    void directSetDayTimeAlwaysResolvesToCustomTimeWhileActive() {
+        EigeneZeit.resolveServerTimePacket(72000L + 18000L, 6000L);
+
+        // Any external setDayTime call (e.g. another mod or packet) stays on custom time + server day
+        assertEquals(72000L + 6000L, EigeneZeit.resolveSetDayTime(72000L + 18020L, 6000L));
+        assertEquals(72000L + 6000L, EigeneZeit.resolveSetDayTime(-(72000L + 18020L), 6000L));
+
+        // When Server Time (-1) is active, setDayTime passes the input through unchanged
+        assertEquals(72000L + 18020L, EigeneZeit.resolveSetDayTime(72000L + 18020L, -1L));
+    }
 }

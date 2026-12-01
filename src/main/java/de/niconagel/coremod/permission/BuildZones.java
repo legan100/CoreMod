@@ -159,13 +159,15 @@ public final class BuildZones {
     }
 
     public static boolean allows(ResourceKey<Level> dimension, BlockPos pos, UUID player) {
+        return allows(dimension, pos.getX(), pos.getZ(), player);
+    }
+
+    public static boolean allows(ResourceKey<Level> dimension, int x, int z, UUID player) {
         Map<UUID, List<Box>> byPlayer = lookup.get(dimension.location().toString());
         if (byPlayer == null) return false;
         List<Box> playerBoxes = byPlayer.get(player);
         if (playerBoxes == null) return false;
 
-        int x = pos.getX();
-        int z = pos.getZ();
         for (int i = 0; i < playerBoxes.size(); i++) {
             if (playerBoxes.get(i).contains(x, z)) return true;
         }

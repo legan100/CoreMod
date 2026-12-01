@@ -180,6 +180,23 @@ public final class EigeneZeit {
         return targetDayTime(reference, customTicks);
     }
 
+    /**
+     * Sichert {@code ClientLevel.setDayTime(long)} und {@code ClientLevelData.setDayTime(long)} direkt ab,
+     * sodass auch Aufrufe außerhalb von {@code handleSetTime}/{@code tickTime} die Serverzeit nicht kurzzeitig setzen können.
+     */
+    public static long onSetDayTime(long dayTime) {
+        return resolveSetDayTime(dayTime, currentTicks());
+    }
+
+    static long resolveSetDayTime(long dayTime, long customTicks) {
+        if (customTicks < 0L) {
+            return dayTime;
+        }
+        wasOverriding = true;
+        long reference = hasServerDayTime ? lastServerDayTime : dayTime;
+        return targetDayTime(reference, customTicks);
+    }
+
     public static void onLevelChanged(ClientLevel level) {
         resetServerTime();
         if (level == null) return;
