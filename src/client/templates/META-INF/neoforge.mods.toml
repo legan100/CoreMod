@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
+
+[[mods]]
+modId = "coremod_client"
+version = "${mod_version}"
+displayName = "${mod_name} Client"
+authors = "${mod_authors}"
+description = '''Hauptmenü für den Server. Ohne CoreMod auf dem Server bleibt die Mod inaktiv.'''
+
+# Menümusik übersteht das Betreten der Welt (SoundEngineMixin)
+[[mixins]]
+config = "coremod_client.mixins.json"
+
+[[dependencies.coremod_client]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.coremod_client]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+# LOD-Sync (DhSync) nutzt DH-Interna: nur diese Version
+[[dependencies.coremod_client]]
+modId = "distanthorizons"
+type = "optional"
+versionRange = "[3.3.0,3.4)"
+ordering = "NONE"
+side = "CLIENT"

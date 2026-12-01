@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "coremod:block/window_light_off"
+    },
+    "lit=true": {
+      "model": "coremod:block/window_light_on"
+    }
+  }
+}

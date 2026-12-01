@@ -1,0 +1,19 @@
+{
+  "coremod_client.menu.play": "Play",
+  "coremod_client.menu.to_server": "Join Server",
+  "coremod_client.menu.singleplayer": "Singleplayer",
+  "coremod_client.menu.options": "Options",
+  "coremod_client.menu.credits": "Credits",
+  "coremod_client.menu.quit_game": "Quit Game",
+  "coremod_client.menu.main_menu": "Main Menu",
+  "coremod_client.menu.disconnect": "Disconnect",
+  "coremod_client.menu.back": "Back",
+  "coremod_client.menu.start": "Start",
+  "coremod_client.menu.choose_job": "Choose your job",
+  "coremod_client.menu.choose_stellwerk": "Choose a signal box",
+  "coremod_client.menu.choose_strecke": "Choose a line",
+  "coremod_client.menu.no_stellwerke": "No signal boxes configured yet.",
+  "coremod_client.menu.no_strecken": "No lines configured yet.",
+  "coremod_client.menu.no_routes": "There are no routes on this line yet.",
+  "coremod_client.menu.route_details": "Route Details"
+}

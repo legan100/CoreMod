@@ -1,0 +1,6 @@
+{
+  "menu_music": {
+    "category": "music",
+    "sounds": ["coremod_client:menu_music"]
+  }
+}
