@@ -2,9 +2,12 @@ package de.niconagel.coremod.block;
 
 import de.niconagel.coremod.Coremod;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -14,6 +17,8 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.List;
 
 /** Registriert serverseitige Blöcke, Items und BlockEntities von CoreMod. */
 public final class CoremodBlocks {
@@ -36,7 +41,12 @@ public final class CoremodBlocks {
 
     public static final DeferredItem<BlockItem> WINDOW_LIGHT_ITEM = ITEMS.register(
             WINDOW_LIGHT_ID,
-            () -> new BlockItem(WINDOW_LIGHT.get(), new Item.Properties().rarity(Rarity.EPIC))
+            () -> new BlockItem(WINDOW_LIGHT.get(), new Item.Properties().rarity(Rarity.EPIC)) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+                    WindowLightSimulation.appendTooltip(stack, tooltip);
+                }
+            }
     );
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WindowLightBlockEntity>> WINDOW_LIGHT_ENTITY =

@@ -43,6 +43,7 @@ public class Coremod {
         FlySpeed.register(event.getDispatcher());
         MainMenuCommand.register(event.getDispatcher());
         ServerControl.register(event.getDispatcher());
+        WetterCommand.register(event.getDispatcher());
     }
 
 }

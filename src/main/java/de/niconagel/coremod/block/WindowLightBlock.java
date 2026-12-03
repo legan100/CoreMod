@@ -96,11 +96,27 @@ public class WindowLightBlock extends Block implements EntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (level.isClientSide) return;
+        WindowLightSimulation.Config resolved = null;
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-        if (customData != null && level.getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
+        if (customData != null) {
             CompoundTag tag = customData.copyTag();
-            be.setConfig(WindowLightSimulation.Config.readFromTag(tag), true);
+            if (WindowLightSimulation.Config.hasConfigTag(tag)) {
+                resolved = WindowLightSimulation.Config.readFromTag(tag);
+            }
+        }
+        if (level.isClientSide) {
+            if (resolved != null && level.getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
+                be.setClientConfig(resolved);
+            }
+            return;
+        }
+        if (resolved == null) {
+            resolved = placer instanceof ServerPlayer serverPlayer
+                    ? MainMenuNetwork.getSavedWindowLightConfig(serverPlayer.getUUID())
+                    : WindowLightSimulation.Config.DEFAULT;
+        }
+        if (level.getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
+            be.setConfig(resolved);
         }
     }
 
@@ -108,12 +124,9 @@ public class WindowLightBlock extends Block implements EntityBlock {
     public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
         ItemStack stack = super.getCloneItemStack(level, pos, state);
         if (level.getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
-            WindowLightSimulation.Config config = be.getConfig();
-            if (!config.equals(WindowLightSimulation.Config.DEFAULT)) {
-                CompoundTag tag = new CompoundTag();
-                config.writeToTag(tag);
-                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-            }
+            CompoundTag tag = new CompoundTag();
+            be.getConfig().writeToTag(tag);
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         }
         return stack;
     }
@@ -127,9 +140,9 @@ public class WindowLightBlock extends Block implements EntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide || type != CoremodBlocks.WINDOW_LIGHT_ENTITY.get()) {
+        if (!level.isClientSide || type != CoremodBlocks.WINDOW_LIGHT_ENTITY.get()) {
             return null;
         }
-        return (lvl, pos, st, be) -> WindowLightBlockEntity.serverTick(lvl, pos, st, (WindowLightBlockEntity) be);
+        return (lvl, pos, st, be) -> WindowLightBlockEntity.clientTick(lvl, pos, st, (WindowLightBlockEntity) be);
     }
 }

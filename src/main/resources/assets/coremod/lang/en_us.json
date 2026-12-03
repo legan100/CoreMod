@@ -1,5 +1,11 @@
 {
   "block.coremod.window_light": "Window Light",
   "block.coremod.window_light.desc1": "Solid house window light that automatically turns on/off",
-  "block.coremod.window_light.desc2": "Right-click to open configuration menu"
+  "block.coremod.window_light.desc2": "Right-click to open configuration menu",
+  "coremod.window_light.preset.standard": "Window Light (Standard)",
+  "coremod.window_light.preset.cozy": "Window Light (Cozy Dim)",
+  "coremod.window_light.preset.office": "Window Light (Bright Office)",
+  "coremod.window_light.preset.all_night": "Window Light (All Night)",
+  "coremod.window_light.preset.lively": "Window Light (Lively)",
+  "coremod.window_light.copied": "Window Light configuration saved for new blocks"
 }

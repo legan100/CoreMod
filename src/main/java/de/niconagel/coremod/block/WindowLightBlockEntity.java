@@ -12,17 +12,19 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Random;
 
 /**
- * Speichert Konfiguration und Simulationszustand eines {@link WindowLightBlock}s und passt dessen
- * Zustand (an/aus und Lichtstärke) automatisch an den Tagesverlauf an.
+ * Speichert Konfiguration eines {@link WindowLightBlock}s und synchronisiert sie an Clients;
+ * die Simulation und Zustandsschaltung laufen clientseitig anhand der Client-Tageszeit.
  */
 public class WindowLightBlockEntity extends BlockEntity {
 
     private WindowLightSimulation.Config config = WindowLightSimulation.Config.DEFAULT;
     private final WindowLightSimulation.State sim = new WindowLightSimulation.State();
     private final Random rng = new Random();
+    private boolean explicitConfigReset;
 
     public WindowLightBlockEntity(BlockPos pos, BlockState state) {
         super(CoremodBlocks.WINDOW_LIGHT_ENTITY.get(), pos, state);
@@ -32,47 +34,115 @@ public class WindowLightBlockEntity extends BlockEntity {
         return config;
     }
 
-    public void setConfig(WindowLightSimulation.Config config, boolean reevaluateImmediately) {
+    public void setConfig(WindowLightSimulation.Config config) {
         this.config = config.clamped();
-        if (reevaluateImmediately && level != null && !level.isClientSide) {
-            sim.initialized = false;
-            int targetLevel = WindowLightSimulation.tick(
-                    sim,
-                    worldPosition.asLong(),
-                    level.getDayTime(),
-                    level.getGameTime(),
-                    this.config,
-                    rng
-            );
-            applyBlockState(level, worldPosition, getBlockState(), targetLevel);
-        }
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }
 
-    public static void serverTick(Level level, BlockPos pos, BlockState state, WindowLightBlockEntity be) {
-        if (level.isClientSide) return;
+    public void setClientConfig(WindowLightSimulation.Config config) {
+        WindowLightSimulation.Config clamped = config.clamped();
+        if (!clamped.equals(this.config)) {
+            this.config = clamped;
+            this.sim.initialized = false;
+            this.explicitConfigReset = false;
+        }
+    }
+
+    public static void clientTick(Level level, BlockPos pos, BlockState state, WindowLightBlockEntity be) {
+        if (!level.isClientSide) return;
 
         long gameTime = level.getGameTime();
-        if (be.sim.initialized && !be.sim.hasPending && (gameTime + Math.floorMod(pos.asLong(), 20L)) % 20L != 0L) {
+        long dayTime = level.getDayTime();
+
+        if (be.sim.initialized) {
+            applyBlockState(level, pos, state, be.sim.lit ? be.sim.intensity : 0);
+        }
+
+        boolean timeJumped = !be.sim.initialized || Math.abs(dayTime - be.sim.lastDayTime) > WindowLightSimulation.TIME_JUMP_THRESHOLD;
+        boolean pendingReady = be.sim.hasPending && gameTime >= be.sim.pendingAtGameTime;
+        if (!timeJumped && !pendingReady && (gameTime + Math.floorMod(pos.asLong(), 20L)) % 20L != 0L) {
             return;
         }
 
+        Block windowBlock = state.getBlock();
+        List<BlockPos> group = WindowLightSimulation.findConnectedWindow(
+                pos,
+                p -> level.isLoaded(p) && level.getBlockState(p).is(windowBlock)
+        );
+        if (group.isEmpty()) {
+            return;
+        }
+
+        BlockPos leaderPos = group.getFirst();
+        if (pos.equals(leaderPos)) {
+            evaluateAsLeader(level, pos, be, group, dayTime, gameTime);
+            return;
+        }
+
+        if (level.getBlockEntity(leaderPos) instanceof WindowLightBlockEntity leaderBe) {
+            boolean leaderNeedsEval = !leaderBe.sim.initialized
+                    || Math.abs(dayTime - leaderBe.sim.lastDayTime) > WindowLightSimulation.TIME_JUMP_THRESHOLD;
+            if (leaderNeedsEval) {
+                evaluateAsLeader(level, leaderPos, leaderBe, group, dayTime, gameTime);
+            } else {
+                int leaderLevel = leaderBe.sim.lit ? leaderBe.sim.intensity : 0;
+                applyBlockState(level, pos, state, leaderLevel);
+                be.syncFromLeader(leaderBe.sim.lit, leaderBe.sim.intensity, leaderBe.sim.lastDayTime);
+            }
+        }
+    }
+
+    private static void evaluateAsLeader(Level level, BlockPos leaderPos, WindowLightBlockEntity leaderBe,
+                                         List<BlockPos> group, long dayTime, long gameTime) {
+        if (!leaderBe.sim.initialized && !leaderBe.explicitConfigReset) {
+            for (BlockPos memberPos : group) {
+                if (!memberPos.equals(leaderPos)
+                        && level.getBlockEntity(memberPos) instanceof WindowLightBlockEntity memberBe
+                        && memberBe.sim.initialized
+                        && memberBe.config.equals(leaderBe.config)
+                        && Math.abs(dayTime - memberBe.sim.lastDayTime) <= WindowLightSimulation.TIME_JUMP_THRESHOLD) {
+                    leaderBe.sim.copyFrom(memberBe.sim);
+                    break;
+                }
+            }
+        }
+        leaderBe.explicitConfigReset = false;
+
         int targetLevel = WindowLightSimulation.tick(
-                be.sim,
-                pos.asLong(),
-                level.getDayTime(),
+                leaderBe.sim,
+                leaderPos.asLong(),
+                dayTime,
                 gameTime,
-                be.config,
-                be.rng
+                leaderBe.config,
+                leaderBe.rng
         );
 
-        applyBlockState(level, pos, state, targetLevel);
+        for (BlockPos memberPos : group) {
+            BlockState memberState = level.getBlockState(memberPos);
+            applyBlockState(level, memberPos, memberState, targetLevel);
+            if (!memberPos.equals(leaderPos)
+                    && level.getBlockEntity(memberPos) instanceof WindowLightBlockEntity memberBe) {
+                memberBe.syncFromLeader(leaderBe.sim.lit, leaderBe.sim.intensity, dayTime);
+            }
+        }
+    }
+
+    private void syncFromLeader(boolean lit, int intensity, long dayTime) {
+        sim.initialized = true;
+        sim.lit = lit;
+        sim.intensity = intensity;
+        sim.lastDayTime = dayTime;
+        sim.hasPending = false;
+        explicitConfigReset = false;
     }
 
     private static void applyBlockState(Level level, BlockPos pos, BlockState state, int targetLevel) {
+        if (!state.hasProperty(WindowLightBlock.LIT) || !state.hasProperty(WindowLightBlock.LEVEL)) {
+            return;
+        }
         boolean targetLit = targetLevel > 0;
         int clampedLevel = Math.clamp(targetLevel, 0, 15);
         if (state.getValue(WindowLightBlock.LIT) != targetLit || state.getValue(WindowLightBlock.LEVEL) != clampedLevel) {
@@ -84,29 +154,17 @@ public class WindowLightBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         config.writeToTag(tag);
-        tag.putBoolean("Initialized", sim.initialized);
-        tag.putBoolean("Lit", sim.lit);
-        tag.putInt("SimIntensity", sim.intensity);
-        tag.putLong("LastDayTime", sim.lastDayTime);
-        tag.putLong("HoldUntil", sim.holdUntilGameTime);
-        tag.putBoolean("HasPending", sim.hasPending);
-        tag.putBoolean("PendingLit", sim.pendingLit);
-        tag.putLong("PendingAt", sim.pendingAtGameTime);
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        config = WindowLightSimulation.Config.readFromTag(tag);
-        sim.initialized = tag.getBoolean("Initialized");
-        sim.lit = tag.getBoolean("Lit");
-        sim.intensity = tag.getInt("SimIntensity");
-        sim.lastDayTime = tag.getLong("LastDayTime");
-        sim.holdUntilGameTime = tag.getLong("HoldUntil");
-        sim.hasPending = tag.getBoolean("HasPending");
-        sim.pendingLit = tag.getBoolean("PendingLit");
-        sim.pendingAtGameTime = tag.getLong("PendingAt");
-        sim.nextCheckGameTime = 0L;
+        WindowLightSimulation.Config loaded = WindowLightSimulation.Config.readFromTag(tag);
+        if (!loaded.equals(this.config)) {
+            this.config = loaded;
+            this.sim.initialized = false;
+            this.explicitConfigReset = true;
+        }
     }
 
     @Override

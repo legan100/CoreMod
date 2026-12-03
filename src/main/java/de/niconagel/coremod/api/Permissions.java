@@ -76,6 +76,8 @@ public final class Permissions {
 
     // CoreMod-Befehle (alle Befehle folgen dem Schema "command.<name>", siehe command())
     public static final String COMMAND_UHRZEIT = command("uhrzeit");
+    public static final String COMMAND_WETTER = command("wetter");
+    public static final String COMMAND_WETTER_DEBUG = command("wetter.debug");
     public static final String COMMAND_COLOR = command("color");
     public static final String COMMAND_GROUP = command("group");
     public static final String COMMAND_FLYSPEED = command("flyspeed");

@@ -2,6 +2,7 @@ package de.niconagel.coremod.client;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import de.niconagel.coremod.client.environment.ClientEnvironmentState;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -35,7 +36,7 @@ public final class EigeneZeit {
     private EigeneZeit() {
     }
 
-    static long currentTicks() {
+    public static long currentTicks() {
         return currentTicks(MainMenuClient.inMenu || MainMenuClient.awaitingMenu(), MainMenuClient.activeJob());
     }
 
@@ -141,7 +142,15 @@ public final class EigeneZeit {
      * {@link ClientLevel} geschrieben wird, solange eine eigene Client-Zeit aktiv ist (verhindert Flackern zwischen Frames).
      */
     public static long onServerTimePacket(long serverDayTime) {
-        return resolveServerTimePacket(serverDayTime, currentTicks());
+        long custom = currentTicks();
+        long resolved = resolveServerTimePacket(serverDayTime, custom);
+        if (custom < 0L) {
+            ClientLevel level = Minecraft.getInstance() != null ? Minecraft.getInstance().level : null;
+            if (ClientEnvironmentState.isRealTimeMode(level)) {
+                return ClientEnvironmentState.resolveRealDayTime(resolved);
+            }
+        }
+        return resolved;
     }
 
     static long resolveServerTimePacket(long serverDayTime, long customTicks) {
@@ -162,7 +171,16 @@ public final class EigeneZeit {
      * @return Ziel-Tageszeit oder {@link Long#MIN_VALUE}, wenn Vanilla normal ticken soll.
      */
     public static long onClientTickTime(long currentLevelDayTime, long delta) {
-        return resolveClientTickTime(currentLevelDayTime, delta, currentTicks());
+        long custom = currentTicks();
+        long resolved = resolveClientTickTime(currentLevelDayTime, delta, custom);
+        if (resolved == Long.MIN_VALUE) {
+            ClientLevel level = Minecraft.getInstance() != null ? Minecraft.getInstance().level : null;
+            if (ClientEnvironmentState.isRealTimeMode(level)) {
+                long ref = hasServerDayTime ? lastServerDayTime : currentLevelDayTime;
+                return ClientEnvironmentState.resolveRealDayTime(ref);
+            }
+        }
+        return resolved;
     }
 
     static long resolveClientTickTime(long currentLevelDayTime, long delta, long customTicks) {
@@ -185,7 +203,16 @@ public final class EigeneZeit {
      * sodass auch Aufrufe außerhalb von {@code handleSetTime}/{@code tickTime} die Serverzeit nicht kurzzeitig setzen können.
      */
     public static long onSetDayTime(long dayTime) {
-        return resolveSetDayTime(dayTime, currentTicks());
+        long custom = currentTicks();
+        long resolved = resolveSetDayTime(dayTime, custom);
+        if (custom < 0L) {
+            ClientLevel level = Minecraft.getInstance() != null ? Minecraft.getInstance().level : null;
+            if (ClientEnvironmentState.isRealTimeMode(level)) {
+                long ref = hasServerDayTime ? lastServerDayTime : dayTime;
+                return ClientEnvironmentState.resolveRealDayTime(ref);
+            }
+        }
+        return resolved;
     }
 
     static long resolveSetDayTime(long dayTime, long customTicks) {
@@ -231,6 +258,13 @@ public final class EigeneZeit {
             wasOverriding = true;
             long reference = hasServerDayTime ? lastServerDayTime : level.getDayTime();
             long targetDayTime = targetDayTime(reference, ticks);
+            if (level.getDayTime() != targetDayTime) {
+                level.setDayTime(targetDayTime);
+            }
+        } else if (ClientEnvironmentState.isRealTimeMode(level)) {
+            wasOverriding = false;
+            long reference = hasServerDayTime ? lastServerDayTime : level.getDayTime();
+            long targetDayTime = ClientEnvironmentState.resolveRealDayTime(reference);
             if (level.getDayTime() != targetDayTime) {
                 level.setDayTime(targetDayTime);
             }

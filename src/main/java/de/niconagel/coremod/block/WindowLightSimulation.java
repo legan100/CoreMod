@@ -1,8 +1,22 @@
 package de.niconagel.coremod.block;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Simuliert realistische Hausbeleuchtung für {@link WindowLightBlock}:
@@ -12,9 +26,40 @@ import java.util.Random;
 public final class WindowLightSimulation {
 
     public static final long DAY_TICKS = 24_000L;
-    private static final long TIME_JUMP_THRESHOLD = 120L;
+    public static final long TIME_JUMP_THRESHOLD = 120L;
+    public static final int MAX_CONNECTED_WINDOW_SIZE = 256;
+
+    public static final List<Preset> DEFAULT_PRESETS = List.of(
+            new Preset("coremod.window_light.preset.standard", new Config(6, 15, 85, 85, 10, 30)),
+            new Preset("coremod.window_light.preset.cozy", new Config(3, 8, 90, 75, 5, 45)),
+            new Preset("coremod.window_light.preset.office", new Config(11, 15, 95, 95, 5, 20)),
+            new Preset("coremod.window_light.preset.all_night", new Config(8, 13, 0, 100, 0, 10)),
+            new Preset("coremod.window_light.preset.lively", new Config(5, 14, 70, 90, 40, 15))
+    );
+
+    private static final int[][] CONNECTED_OFFSETS = buildConnectedOffsets();
 
     private WindowLightSimulation() {
+    }
+
+    private static int[][] buildConnectedOffsets() {
+        List<int[]> offsets = new ArrayList<>(18);
+        for (Direction dir : Direction.values()) {
+            offsets.add(new int[]{dir.getStepX(), dir.getStepY(), dir.getStepZ()});
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) == 2) {
+                        offsets.add(new int[]{dx, dy, dz});
+                    }
+                }
+            }
+        }
+        return offsets.toArray(int[][]::new);
+    }
+
+    public record Preset(String translationKey, Config config) {
     }
 
     public enum Phase {
@@ -57,8 +102,12 @@ public final class WindowLightSimulation {
             tag.putInt("DelaySeconds", c.delaySeconds);
         }
 
+        public static boolean hasConfigTag(CompoundTag tag) {
+            return tag != null && tag.contains("MaxLight");
+        }
+
         public static Config readFromTag(CompoundTag tag) {
-            if (!tag.contains("MaxLight")) {
+            if (!hasConfigTag(tag)) {
                 return DEFAULT;
             }
             return new Config(
@@ -96,6 +145,72 @@ public final class WindowLightSimulation {
         public boolean hasPending;
         public boolean pendingLit;
         public long pendingAtGameTime;
+
+        public void copyFrom(State other) {
+            this.initialized = other.initialized;
+            this.lit = other.lit;
+            this.intensity = other.intensity;
+            this.lastDayTime = other.lastDayTime;
+            this.nextCheckGameTime = other.nextCheckGameTime;
+            this.holdUntilGameTime = other.holdUntilGameTime;
+            this.hasPending = other.hasPending;
+            this.pendingLit = other.pendingLit;
+            this.pendingAtGameTime = other.pendingAtGameTime;
+        }
+    }
+
+    public static void appendTooltip(ItemStack stack, List<Component> tooltip) {
+        tooltip.add(Component.translatable("block.coremod.window_light.desc1").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("block.coremod.window_light.desc2").withStyle(ChatFormatting.DARK_GRAY));
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        if (customData != null) {
+            CompoundTag tag = customData.copyTag();
+            if (Config.hasConfigTag(tag)) {
+                Config c = Config.readFromTag(tag);
+                tooltip.add(Component.literal(formatSummary(c)).withStyle(ChatFormatting.GOLD));
+            }
+        }
+    }
+
+    public static String formatSummary(Config c) {
+        return "Light: " + c.minLight() + "-" + c.maxLight()
+                + " | Night Off: " + c.nightOffChance() + "%"
+                + " | Evening On: " + c.eveningOnChance() + "%"
+                + " | Delay: " + c.delaySeconds() + "s";
+    }
+
+    /**
+     * Findet alle über Blockflächen oder eine Blockkante (diagonal) verbundenen Fensterlicht-Blöcke einer Fenstergruppe,
+     * sortiert nach {@link BlockPos#compareTo}, sodass {@code getFirst()} den einheitlichen Gruppenleiter bildet.
+     */
+    public static List<BlockPos> findConnectedWindow(BlockPos origin, Predicate<BlockPos> isWindowLight) {
+        if (!isWindowLight.test(origin)) {
+            return List.of();
+        }
+        List<BlockPos> result = new ArrayList<>();
+        Set<BlockPos> visited = new HashSet<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        visited.add(origin);
+        queue.add(origin);
+        while (!queue.isEmpty() && visited.size() < MAX_CONNECTED_WINDOW_SIZE) {
+            BlockPos current = queue.poll();
+            result.add(current);
+            for (int[] offset : CONNECTED_OFFSETS) {
+                BlockPos next = current.offset(offset[0], offset[1], offset[2]);
+                if (!visited.contains(next) && isWindowLight.test(next)) {
+                    visited.add(next);
+                    queue.add(next);
+                    if (visited.size() >= MAX_CONNECTED_WINDOW_SIZE) {
+                        break;
+                    }
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            result.add(queue.poll());
+        }
+        result.sort(Comparator.naturalOrder());
+        return result;
     }
 
     /** Erzeugt ein deterministisches Tagesprofil für Blockposition, Tag und Konfiguration. */

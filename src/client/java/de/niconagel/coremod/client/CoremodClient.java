@@ -1,5 +1,6 @@
 package de.niconagel.coremod.client;
 
+import de.niconagel.coremod.client.environment.ClientEnvironmentState;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -521,6 +522,69 @@ public final class CoremodClient {
         }
     }
 
+    /** Client → Server: per Mittelklick kopierte Fensterlicht-Konfiguration für neu platzierte Blöcke merken. */
+    public record SaveCopiedWindowLightConfig(WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<SaveCopiedWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("coremod", "save_copied_window_light_config"));
+        public static final StreamCodec<ByteBuf, SaveCopiedWindowLightConfig> CODEC =
+                WindowLightSettings.CODEC.map(SaveCopiedWindowLightConfig::new, SaveCopiedWindowLightConfig::settings);
+
+        @Override
+        public Type<SaveCopiedWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
+    // ---------------------------------------------------------------- Umwelt (Zeit & Wetter)
+
+    /** Server → Client: UTC-Referenzzeit, Weltursprung und aktuelles Wetter für die Position des Spielers. */
+    public record EnvironmentSync(
+            long serverEpochMs,
+            double originLat,
+            double originLon,
+            boolean realWeatherEnabled,
+            float rainLevel,
+            float thunderLevel,
+            float cloudCover,
+            float fogDensity,
+            float temperatureC,
+            int precipitationType
+    ) implements CustomPacketPayload {
+        public static final Type<EnvironmentSync> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("coremod", "environment_sync"));
+        public static final StreamCodec<ByteBuf, EnvironmentSync> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeLong(p.serverEpochMs());
+                    buf.writeDouble(p.originLat());
+                    buf.writeDouble(p.originLon());
+                    buf.writeBoolean(p.realWeatherEnabled());
+                    buf.writeFloat(p.rainLevel());
+                    buf.writeFloat(p.thunderLevel());
+                    buf.writeFloat(p.cloudCover());
+                    buf.writeFloat(p.fogDensity());
+                    buf.writeFloat(p.temperatureC());
+                    buf.writeByte(p.precipitationType());
+                },
+                buf -> new EnvironmentSync(
+                        buf.readLong(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readBoolean(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readByte()
+                )
+        );
+
+        @Override
+        public Type<EnvironmentSync> type() {
+            return TYPE;
+        }
+    }
+
     // ---------------------------------------------------------------- Empfangen
 
     /** Abbrechen bleibt in der Welt bei den Haltepunkten, der Server wartet weiter. */
@@ -535,7 +599,7 @@ public final class CoremodClient {
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         // optional: Server ohne CoreMod lassen sich trotzdem betreten
-        PayloadRegistrar registrar = event.registrar("13").optional();
+        PayloadRegistrar registrar = event.registrar("15").optional();
 
         // Stellwerke
         registrar.playToServer(SaveStellwerke.TYPE, SaveStellwerke.CODEC, (payload, context) -> {
@@ -602,5 +666,12 @@ public final class CoremodClient {
         registrar.playToServer(SaveWindowLightConfig.TYPE, SaveWindowLightConfig.CODEC, (payload, context) -> {
             // kommt nur beim Server an
         });
+        registrar.playToServer(SaveCopiedWindowLightConfig.TYPE, SaveCopiedWindowLightConfig.CODEC, (payload, context) -> {
+            // kommt nur beim Server an
+        });
+
+        // Umwelt (Zeit & Wetter)
+        registrar.playToClient(EnvironmentSync.TYPE, EnvironmentSync.CODEC,
+                (payload, context) -> ClientEnvironmentState.onSyncPacket(payload));
     }
 }

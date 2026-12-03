@@ -8,6 +8,9 @@
     "ClientLevelDataMixin",
     "ClientLevelMixin",
     "ClientPacketListenerMixin",
+    "DimensionSpecialEffectsMixin",
+    "LevelRendererMixin",
+    "LightTextureMixin",
     "SoundEngineMixin"
   ],
   "injectors": {

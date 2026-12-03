@@ -128,6 +128,10 @@ public final class MainMenuClient {
         return awaitingMenu;
     }
 
+    public static boolean isMenuActive() {
+        return inMenu || awaitingMenu;
+    }
+
     private static void leave() {
         if (!inMenu) return;
         inMenu = false;

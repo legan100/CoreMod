@@ -1,5 +1,6 @@
 package de.niconagel.coremod.utils;
 
+import de.niconagel.coremod.environment.WeatherConfig;
 import de.niconagel.coremod.fdl.Stellwerke;
 import de.niconagel.coremod.permission.BuildZones;
 import de.niconagel.coremod.permission.PermissionManager;
@@ -18,11 +19,16 @@ public class SetupManager {
     private FileManager restFileManager;
     private FileManager serverFileManager;
 
-    @Getter private static SetupManager instance;
+    @Getter
+    private static SetupManager instance;
+
     private static int numbersSetupManager = 0;
 
     public SetupManager() {
-        if (numbersSetupManager >= 1) return;
+        if (numbersSetupManager >= 1) {
+            return;
+        }
+
         numbersSetupManager++;
         instance = this;
     }
@@ -55,6 +61,7 @@ public class SetupManager {
         Garnituren.load();
         Abstellungen.load();
         Stellwerke.load();
+        WeatherConfig.load();
     }
 
     public FileManager getRestFileManager() {

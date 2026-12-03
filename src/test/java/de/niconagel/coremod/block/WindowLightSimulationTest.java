@@ -1,9 +1,12 @@
 package de.niconagel.coremod.block;
 
+import de.niconagel.coremod.client.ClientWindowLightSimulation;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -183,5 +186,88 @@ class WindowLightSimulationTest {
 
         int noon = WindowLightSimulation.tick(state, 123L, 6000L, 200L, fixedSeven, rng);
         assertEquals(0, noon);
+    }
+
+    @Test
+    void fiveDistinctDefaultPresetsAreDefinedAndMatchedOnClient() {
+        assertEquals(5, WindowLightSimulation.DEFAULT_PRESETS.size());
+        assertEquals(5, ClientWindowLightSimulation.DEFAULT_PRESETS.size());
+
+        Set<WindowLightSimulation.Config> uniqueConfigs = new HashSet<>();
+        for (int i = 0; i < WindowLightSimulation.DEFAULT_PRESETS.size(); i++) {
+            var serverPreset = WindowLightSimulation.DEFAULT_PRESETS.get(i);
+            var clientPreset = ClientWindowLightSimulation.DEFAULT_PRESETS.get(i);
+
+            assertEquals(serverPreset.translationKey(), clientPreset.translationKey());
+            assertEquals(serverPreset.config().clamped(), serverPreset.config());
+            assertEquals(serverPreset.config().minLight(), clientPreset.config().minLight());
+            assertEquals(serverPreset.config().maxLight(), clientPreset.config().maxLight());
+            assertEquals(serverPreset.config().nightOffChance(), clientPreset.config().nightOffChance());
+            assertEquals(serverPreset.config().eveningOnChance(), clientPreset.config().eveningOnChance());
+            assertEquals(serverPreset.config().toggleChance(), clientPreset.config().toggleChance());
+            assertEquals(serverPreset.config().delaySeconds(), clientPreset.config().delaySeconds());
+
+            uniqueConfigs.add(serverPreset.config());
+        }
+        assertEquals(5, uniqueConfigs.size());
+    }
+
+    @Test
+    void connectedWindowsShareCanonicalLeaderAcrossFacesAndEdgesButExcludeCornerOnly() {
+        // Flächenverbundene Blöcke plus diagonal über eine Kante verbundene Blöcke (X/Y, X/Z, Y/Z)
+        Set<BlockPos> windowA = Set.of(
+                new BlockPos(10, 64, 20),
+                new BlockPos(11, 64, 20),
+                new BlockPos(10, 65, 20),
+                new BlockPos(11, 65, 20),
+                new BlockPos(12, 66, 20), // kantenverbunden in X/Y mit (11, 65, 20)
+                new BlockPos(13, 66, 20), // flächenverbunden mit (12, 66, 20)
+                new BlockPos(9, 64, 21),  // kantenverbunden in X/Z mit (10, 64, 20)
+                new BlockPos(10, 66, 21)  // kantenverbunden in Y/Z mit (10, 65, 20)
+        );
+        // Nur über eine einzelne Ecke (X/Y/Z gleichzeitig versetzt) neben (13, 66, 20) -> getrenntes Fenster
+        Set<BlockPos> windowB = Set.of(
+                new BlockPos(14, 67, 21),
+                new BlockPos(15, 67, 21)
+        );
+        Set<BlockPos> allLights = new HashSet<>(windowA);
+        allLights.addAll(windowB);
+
+        List<BlockPos> expectedA = windowA.stream().sorted().toList();
+        for (BlockPos origin : windowA) {
+            List<BlockPos> discovered = WindowLightSimulation.findConnectedWindow(origin, allLights::contains);
+            assertEquals(expectedA, discovered);
+            assertEquals(discovered, ClientWindowLightSimulation.findConnectedWindow(origin, allLights::contains));
+        }
+
+        List<BlockPos> expectedB = windowB.stream().sorted().toList();
+        for (BlockPos origin : windowB) {
+            List<BlockPos> discovered = WindowLightSimulation.findConnectedWindow(origin, allLights::contains);
+            assertEquals(expectedB, discovered);
+            assertEquals(discovered, ClientWindowLightSimulation.findConnectedWindow(origin, allLights::contains));
+        }
+    }
+
+    @Test
+    void clientAndServerSimulationsMatchAcrossClientTimeJumps() {
+        WindowLightSimulation.State serverState = new WindowLightSimulation.State();
+        ClientWindowLightSimulation.State clientState = new ClientWindowLightSimulation.State();
+        WindowLightSimulation.Config serverCfg = WindowLightSimulation.DEFAULT_PRESETS.get(2).config();
+        ClientWindowLightSimulation.Config clientCfg = ClientWindowLightSimulation.DEFAULT_PRESETS.get(2).config();
+        long posSeed = new BlockPos(42, 70, -15).asLong();
+
+        Random serverRng = new Random(777L);
+        Random clientRng = new Random(777L);
+
+        // Sprung auf Abendzeit (14500) -> an, dann Sprung auf Tagzeit (6000) -> aus
+        int serverEvening = WindowLightSimulation.tick(serverState, posSeed, 14500L, 10L, serverCfg, serverRng);
+        int clientEvening = ClientWindowLightSimulation.tick(clientState, posSeed, 14500L, 10L, clientCfg, clientRng);
+        assertEquals(serverEvening, clientEvening);
+        assertTrue(clientEvening > 0);
+
+        int serverDay = WindowLightSimulation.tick(serverState, posSeed, 6000L, 11L, serverCfg, serverRng);
+        int clientDay = ClientWindowLightSimulation.tick(clientState, posSeed, 6000L, 11L, clientCfg, clientRng);
+        assertEquals(serverDay, clientDay);
+        assertEquals(0, clientDay);
     }
 }

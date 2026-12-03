@@ -13,6 +13,7 @@
     "PlayerMixin",
     "ServerCommonPacketListenerImplMixin",
     "ServerGamePacketListenerImplMixin",
+    "ServerLevelMixin",
     "ServerLoginPacketListenerImplMixin",
     "ServerPacketsMixin",
     "ServerPlayerMixin",

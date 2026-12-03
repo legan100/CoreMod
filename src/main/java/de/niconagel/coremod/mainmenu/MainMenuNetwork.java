@@ -3,6 +3,7 @@ package de.niconagel.coremod.mainmenu;
 import de.niconagel.coremod.Coremod;
 import de.niconagel.coremod.api.Job;
 import de.niconagel.coremod.api.Permissions;
+import de.niconagel.coremod.block.CoremodBlocks;
 import de.niconagel.coremod.block.WindowLightBlockEntity;
 import de.niconagel.coremod.block.WindowLightSimulation;
 import de.niconagel.coremod.fdl.StellwerkAuswahl;
@@ -25,12 +26,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Pakete zwischen Server und Client fürs Hauptmenü und die Editoren. Die Gegenseite steckt in der Client-Mod
@@ -560,6 +565,80 @@ public final class MainMenuNetwork {
         }
     }
 
+    /** Client → Server: per Mittelklick kopierte Fensterlicht-Konfiguration für neu platzierte Blöcke merken. */
+    public record SaveCopiedWindowLightConfig(WindowLightSettings settings) implements CustomPacketPayload {
+        public static final Type<SaveCopiedWindowLightConfig> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "save_copied_window_light_config"));
+        public static final StreamCodec<ByteBuf, SaveCopiedWindowLightConfig> CODEC =
+                WindowLightSettings.CODEC.map(SaveCopiedWindowLightConfig::new, SaveCopiedWindowLightConfig::settings);
+
+        @Override
+        public Type<SaveCopiedWindowLightConfig> type() {
+            return TYPE;
+        }
+    }
+
+    // ---------------------------------------------------------------- Umwelt (Zeit & Wetter)
+
+    /** Server → Client: UTC-Referenzzeit, Weltursprung und aktuelles Wetter für die Position des Spielers. */
+    public record EnvironmentSync(
+            long serverEpochMs,
+            double originLat,
+            double originLon,
+            boolean realWeatherEnabled,
+            float rainLevel,
+            float thunderLevel,
+            float cloudCover,
+            float fogDensity,
+            float temperatureC,
+            int precipitationType
+    ) implements CustomPacketPayload {
+        public static final Type<EnvironmentSync> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(Coremod.MOD_ID, "environment_sync"));
+        public static final StreamCodec<ByteBuf, EnvironmentSync> CODEC = StreamCodec.of(
+                (buf, p) -> {
+                    buf.writeLong(p.serverEpochMs());
+                    buf.writeDouble(p.originLat());
+                    buf.writeDouble(p.originLon());
+                    buf.writeBoolean(p.realWeatherEnabled());
+                    buf.writeFloat(p.rainLevel());
+                    buf.writeFloat(p.thunderLevel());
+                    buf.writeFloat(p.cloudCover());
+                    buf.writeFloat(p.fogDensity());
+                    buf.writeFloat(p.temperatureC());
+                    buf.writeByte(p.precipitationType());
+                },
+                buf -> new EnvironmentSync(
+                        buf.readLong(),
+                        buf.readDouble(),
+                        buf.readDouble(),
+                        buf.readBoolean(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readFloat(),
+                        buf.readByte()
+                )
+        );
+
+        @Override
+        public Type<EnvironmentSync> type() {
+            return TYPE;
+        }
+    }
+
+    private static final Map<UUID, WindowLightSimulation.Config> SAVED_WINDOW_LIGHT_CONFIGS = new ConcurrentHashMap<>();
+
+    public static WindowLightSimulation.Config getSavedWindowLightConfig(UUID playerId) {
+        return SAVED_WINDOW_LIGHT_CONFIGS.getOrDefault(playerId, WindowLightSimulation.Config.DEFAULT);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        SAVED_WINDOW_LIGHT_CONFIGS.remove(event.getEntity().getUUID());
+    }
+
     // ---------------------------------------------------------------- Empfangen
 
     private interface IoAction {
@@ -587,7 +666,7 @@ public final class MainMenuNetwork {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("13");
+        PayloadRegistrar registrar = event.registrar("15");
 
         // Stellwerke
         registrar.playToServer(SaveStellwerke.TYPE, SaveStellwerke.CODEC,
@@ -670,12 +749,35 @@ public final class MainMenuNetwork {
             BlockPos pos = payload.pos();
             if (!player.level().isLoaded(pos) || pos.distSqr(player.blockPosition()) > 64 * 64) return;
             if (PermissionManager.isDenied(player, Permissions.BLOCK_PLACE, pos)) return;
-            if (player.level().getBlockEntity(pos) instanceof WindowLightBlockEntity be) {
-                WindowLightSettings s = payload.settings();
-                be.setConfig(new WindowLightSimulation.Config(
-                        s.minLight(), s.maxLight(), s.nightOffChance(),
-                        s.eveningOnChance(), s.toggleChance(), s.delaySeconds()), true);
+            WindowLightSettings s = payload.settings();
+            WindowLightSimulation.Config newConfig = new WindowLightSimulation.Config(
+                    s.minLight(), s.maxLight(), s.nightOffChance(),
+                    s.eveningOnChance(), s.toggleChance(), s.delaySeconds()).clamped();
+            List<BlockPos> group = WindowLightSimulation.findConnectedWindow(
+                    pos,
+                    p -> player.level().isLoaded(p) && player.level().getBlockState(p).is(CoremodBlocks.WINDOW_LIGHT.get())
+            );
+            for (BlockPos memberPos : group) {
+                if (!PermissionManager.isDenied(player, Permissions.BLOCK_PLACE, memberPos)
+                        && player.level().getBlockEntity(memberPos) instanceof WindowLightBlockEntity be) {
+                    be.setConfig(newConfig);
+                }
             }
+        });
+        registrar.playToServer(SaveCopiedWindowLightConfig.TYPE, SaveCopiedWindowLightConfig.CODEC, (payload, context) -> {
+            ServerPlayer player = (ServerPlayer) context.player();
+            if (MainMenu.isInMenu(player)) return;
+            if (!player.getAbilities().instabuild && !player.canUseGameMasterBlocks()) return;
+            WindowLightSettings s = payload.settings();
+            WindowLightSimulation.Config copied = new WindowLightSimulation.Config(
+                    s.minLight(), s.maxLight(), s.nightOffChance(),
+                    s.eveningOnChance(), s.toggleChance(), s.delaySeconds()).clamped();
+            SAVED_WINDOW_LIGHT_CONFIGS.put(player.getUUID(), copied);
+        });
+
+        // Umwelt (Zeit & Wetter)
+        registrar.playToClient(EnvironmentSync.TYPE, EnvironmentSync.CODEC, (payload, context) -> {
+            // kommt nur beim Client an
         });
     }
 }
